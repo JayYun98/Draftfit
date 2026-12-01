@@ -51,8 +51,9 @@ A source URL in a note does not establish any of those conditions.
 4. Create a dedicated `codex/paper-<id>-<purpose>` branch when no matching work exists.
 5. Follow the [paper package layout](README.md#find-an-experiment) and extend the existing opt-in recipe interface.
 6. Add a runnable recipe. Put tests for the mechanism and its failure cases in `draftfit/research/tests/`.
-7. Run the affected CPU checks and packaging checks in the documented environment.
-8. Review the diff and source notices before publishing a draft PR to `dev`.
+7. Link the new experiment guide by method name under its task in the [speculative decoding paper index](../../draftfit/research/papers/README.md) in the same PR.
+8. Run the affected CPU checks and packaging checks in the documented environment.
+9. Review the diff and source notices before publishing a draft PR to `dev`.
 
 Never treat a catalog entry or CPU fixture as proof of live serving support.
 Record GPU, training, export, serving parity, and performance checks separately.

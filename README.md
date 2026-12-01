@@ -2,49 +2,57 @@
 
 [English](README.md) | [한국어](README.ko.md)
 
-Draftfit trains DSpark, DFlash, DFlash2, EAGLE3, and EAGLE4 drafts for speculative decoding.
-It supports full-draft adaptation from official EAGLE4 checkpoints.
-Use JSON configuration files to select the target model, draft method, and training settings.
+**Train a draft model for speculative decoding on your own LLM workloads.**
 
-The target model remains fixed during training.
-The draft model proposes tokens.
-The target model checks the proposals.
+**DSpark · DFlash · DFlash2 · EAGLE3 · EAGLE4 · PEagle · Domino**
 
-Source version **0.2.0** · [Changelog](CHANGELOG.md) · [Plans](plans/README.md)
+[Quick start](#quick-start) · [Draft methods](#draft-methods) · [Paper experiments](#speculative-decoding-papers) · [Backends](#backends) · [Example models](#example-models) · [Documentation](docs/README.md)
+
+Draftfit helps individual developers and agent builders train a smaller draft
+for the tasks their LLM actually handles. Start with your conversations, choose
+a target and draft method, then train, export and benchmark through one CLI.
+Inference teams and researchers can use the same workflow to compare methods.
+
+Your target stays frozen. The draft proposes tokens; the target verifies them.
+We also review new speculative decoding papers daily and test selected ideas in [paper experiments](#speculative-decoding-papers).
+
+Source version **0.2.0** · [Changelog](CHANGELOG.md) · [Upcoming work](plans/README.md)
+
+https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
+
+[Watch the 29-second workflow overview](https://github.com/JayYun98/Draftfit/releases/download/v0.2.0/draftfit-system-demo-en.mp4) — an illustrated workflow, not a measured speedup demo.
+
+## Why Draftfit?
+
+- **Use your own data.** Prepare reviewed conversation exports with a separate holdout set.
+- **Make the draft yours.** Configure the target, draft method, depth, feature layers and block size; fine-tune a compatible existing draft or train a new one.
+- **Choose how to train.** Reuse offline target features or stream them to separate training workers. Recover interrupted runs and export the result.
+- **Measure what matters.** Compare end-to-end throughput on your workload—not just training loss or token acceptance. Speedup is measured, not promised.
+
+```text
+Your conversations → Prepare → Capture → Train → Export → Benchmark
+                              teacher    draft            vs target only
+```
 
 ## Quick start
 
-Install the [required environment](docs/ENVIRONMENT.md).
-This online example uses GPU 0 for target capture and GPU 1 for draft training.
-`/path/to/target` is the local target model directory.
+[Install the matching uv environment](docs/ENVIRONMENT.md) first. In a provisioned
+runtime, prepare your reviewed conversations and a DSpark training project:
 
-1. Prepare the training data and a separate holdout set.
+~~~sh
+draftfit data prepare --input ./my-conversations.jsonl \
+  --output ./data/train.jsonl --split-eval --eval-output ./data/holdout.jsonl
 
-   ```sh
-   draftfit data prepare --input ./my-conversations.jsonl \
-     --output ./data/train.jsonl --split-eval --eval-output ./data/holdout.jsonl
-   ```
+draftfit target prepare /path/to/target --local-only \
+  --strategy dspark --train-data ./data/train.jsonl --output-dir ./my-draft
 
-2. Create a DSpark training configuration.
+draftfit train -c ./my-draft/train.json --plan
+draftfit train -c ./my-draft/train.json
+~~~
 
-   ```sh
-   draftfit target prepare /path/to/target --local-only \
-     --strategy dspark --train-data ./data/train.jsonl --output-dir ./my-draft
-   ```
-
-3. Check the training plan.
-
-   ```sh
-   draftfit train -c ./my-draft/train.json --plan
-   ```
-
-4. Start training.
-
-   ```sh
-   draftfit train -c ./my-draft/train.json
-   ```
-
-Use the [complete workflow](docs/PUBLIC_WORKFLOW.md) for data formats, saved features, fine-tuning, recovery, and export.
+This online example defaults to GPU 0 for the teacher and GPU 1 for training.
+For saved-feature training, existing-draft fine-tuning, recovery and export,
+follow the [complete workflow](docs/PUBLIC_WORKFLOW.md).
 
 ## Draft methods
 
@@ -81,28 +89,54 @@ For automatic runs, configure the [unattended controller](docs/UNATTENDED_NATIVE
 Set run limits and training phases before the run.
 The controller selects only from the phases that you define.
 
+## Speculative decoding papers
+
+Browse the [full index of speculative decoding paper experiments](draftfit/research/papers/README.md).
+It groups methods by what you want to try: train a draft with Osprey, propose tokens from history with SpecMem,
+score draft trees with DForkTree, or choose a draft length with TableTune.
+We add each new paper experiment to the index when it lands in `dev`.
+
+The [paper intake guide](docs/research/paper-intake.md) explains how we select methods.
+To try one, choose a [research recipe](examples/configs/research/README.md).
+Check the [verification index](draftfit/research/README.md) for what each experiment tested and what remains open.
+[Experimental platform features](docs/research/experimental-platform.md) have their own guides.
+
 ## Backends
 
-PyTorch trains all draft models.
-Select a target capture backend from the [support matrix](docs/PUBLIC_SUPPORT.md).
-Validation applies to specific model and runtime configurations.
-Qwen3-0.6B vLLM FP32 checks passed.
-Its BF16 parity check failed.
-Capture tests do not establish exported draft correctness in a serving engine.
+All teachers feed the same **PyTorch draft trainer**. These levels describe
+implementation and retained evidence—not universal production certification.
+
+| Component | Role | Support level | Validation scope |
+| --- | --- | --- | --- |
+| PyTorch | Draft trainer | Core | Training, same-world resume and export; FSDP1 default, FSDP2 opt-in |
+| SGLang | Offline / online teacher | Maintained, validated configurations | Real Ling capture, training and bounded pinned serving/state checks |
+| Hugging Face Transformers | Offline / online teacher | Native, bounded GPU validation | Qwen3-0.6B BF16 feature parity; DSpark/DFlash2 train/resume/export |
+| vLLM | Offline / online teacher | Native, experimental | Qwen3-0.6B FP32 parity and train/resume/export; **BF16 parity failed** |
+| TensorRT-LLM / TokenSpeed | Teacher | Not implemented | No integration in this release |
+
+Teacher support does not imply exported-draft serving support;
+DFlash2 has passed limited serving checks; full serving correctness remains open.
+[Backend requirements and method limits →](docs/PUBLIC_SUPPORT.md)
 
 ## Example models
 
-See the [model recipes](examples/configs/README.md) and [target specifications](configs/target_specs/) for examples.
-A configuration alone does not establish target or backend support.
-Check the [model validation records](docs/MODEL_VALIDATION.md) before you select a model.
+Examples are starting configurations—not a promise that every model × method
+combination works. “Real-weight” below means bounded functional checks, not
+production or speedup certification.
 
-## Research
+| Target type | Current example | Available evidence |
+| --- | --- | --- |
+| Dense + KV | [Qwen3-8B](configs/qwen3-8b-dspark.json), [Llama3-8B](configs/llama3-8B-eagle3.json) | Config recipes; separate Qwen3-0.6B real-weight DSpark/DFlash2 train/resume/export checks |
+| MoE + KV | [Qwen3-30B-A3B](configs/qwen3-30B-A3B-eagle3.json) | Config recipe; prior TP2 MoE capture used dummy weights |
+| MoE / conv hybrid | [Ling-3.0-tiny](configs/ling-3.0-tiny-dspark.json) | Real-weight DSpark capture/train/export and bounded pinned serving/replay |
+| Linear + KV hybrid | [Qwen3.5-4B](configs/qwen3.5-4b-dflash.json) | Config recipe; full target workflow not certified |
+| Conv + KV | [LFM2.5-1.2B-Instruct](configs/lfm2.5-1.2b-instruct-dflash.json) | Real-weight load/chat smoke only; draft workflow pending |
+| Recurrent | [RWKV7-1.5B](configs/target_specs/rwkv7-1.5b.json) | Metadata/state fixture only; requires a compatible backend |
 
-Research implementations use separate recipes and validation limits.
-Use the [research guide](docs/research/README.md#find-an-experiment) for paper implementations and results.
-The [paper intake guide](docs/research/paper-intake.md) and [recipe list](examples/configs/research/README.md) cover the opt-in paper experiments.
-For optional backend and platform experiments, see [experimental platform features](docs/research/experimental-platform.md).
-These implementations are not production backends.
+See [all recipes](examples/configs/README.md), [exact validation scope](docs/MODEL_VALIDATION.md),
+and [planned recent-model experiments](plans/README.md).
+Add models through [target configuration and adapters](docs/TARGET_EXTENSION.md);
+configuration alone cannot add an unsupported capture or serving backend.
 
 ## Documentation
 
@@ -119,12 +153,12 @@ These implementations are not production backends.
 | Reproduce validation | [Source tools](tests/VALIDATION.md) |
 
 See the [documentation index](docs/README.md) for all guides.
-Watch the [workflow overview](https://github.com/JayYun98/Draftfit/releases/download/v0.2.0/draftfit-system-demo-en.mp4) for an illustration of the process.
-The video does not show measured performance.
 
 ## Acknowledgments
 
-Draftfit maintains a training runtime derived from [SpecForge](https://github.com/sgl-project/SpecForge).
-It includes attributed adaptations from [TorchSpec](https://github.com/lightseekorg/TorchSpec), [AngelSpec](https://github.com/Tencent/AngelSpec), and DSpark-related projects.
-
-See [code ownership](docs/CODE_OWNERSHIP.md), [third-party notices](THIRDPARTY_NOTICES.md), and the [license](LICENSE).
+Draftfit ships its own maintained training runtime derived from
+[SpecForge](https://github.com/sgl-project/SpecForge), with attributed adaptations
+and references from [TorchSpec](https://github.com/lightseekorg/TorchSpec),
+[AngelSpec](https://github.com/Tencent/AngelSpec) and DSpark-related projects.
+See [code ownership](docs/CODE_OWNERSHIP.md), [third-party notices](THIRDPARTY_NOTICES.md)
+and [license](LICENSE).
