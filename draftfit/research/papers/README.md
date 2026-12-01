@@ -1,7 +1,8 @@
-# Paper experiments
+# Speculative decoding paper experiments in Draftfit
 
 Use the [research CLI](../../../docs/research/README.md#run-a-recipe) to select a method.
-Each directory below links its implementation, inputs, and evidence.
+Find a paper by task below. Each guide describes the part of the method tested in Draftfit.
+See the [verification index](../README.md) for results and remaining limits.
 
 | Task | Methods |
 | --- | --- |

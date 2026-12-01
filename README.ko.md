@@ -79,10 +79,9 @@ DSpark, DFlash, DFlash2는 호환되는 설정에서 백본과 타깃 feature를
 
 ## 논문 실험
 
-[논문별 구현 목록](draftfit/research/papers/README.md)에서 다음 실험을 살펴볼 수 있습니다.
-
-- [DICE 토큰 순위](draftfit/research/papers/dice/README.md): 같은 draft 점수라도 주어진 노이즈에 따라 어떤 토큰이 1위가 되는지 비교합니다.
-- [D3D 지식 증류](draftfit/research/papers/d3d/README.md): 작은 CPU 예제로 논문에서 제안한 보정 손실을 계산합니다.
+[Speculative decoding 논문 실험 전체 목록](draftfit/research/papers/README.md)에서 목적별로 방법을 찾아볼 수 있습니다.
+Osprey로 draft를 훈련하거나, SpecMem으로 이전 요청에서 토큰을 제안하거나, DForkTree로 후보 트리에 점수를 매기거나, TableTune으로 draft 길이를 고르는 실험이 있습니다.
+새 논문 실험은 `dev`에 반영될 때마다 이 목록에 추가합니다.
 
 [논문 선정 과정](docs/research/paper-intake.md)과 [실행 예제](examples/configs/research/README.md)를 공개합니다.
 [검증 기록](draftfit/research/README.md)에서 각 실험으로 확인한 내용과 아직 검증하지 않은 범위를 볼 수 있습니다.

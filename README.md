@@ -91,10 +91,10 @@ The controller selects only from the phases that you define.
 
 ## Speculative decoding papers
 
-Explore two examples from the [paper implementation index](draftfit/research/papers/README.md):
-
-- [DICE token ranking](draftfit/research/papers/dice/README.md): see how a supplied noise sample changes which draft token ranks first.
-- [D3D draft distillation](draftfit/research/papers/d3d/README.md): evaluate the corrected training loss on a small CPU fixture.
+Browse the [full index of speculative decoding paper experiments](draftfit/research/papers/README.md).
+It groups methods by what you want to try: train a draft with Osprey, propose tokens from history with SpecMem,
+score draft trees with DForkTree, or choose a draft length with TableTune.
+We add each new paper experiment to the index when it lands in `dev`.
 
 The [paper intake guide](docs/research/paper-intake.md) explains how we select methods.
 To try one, choose a [research recipe](examples/configs/research/README.md).
