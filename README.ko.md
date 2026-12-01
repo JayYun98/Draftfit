@@ -16,7 +16,7 @@ Draftfit은 개인 개발자와 에이전트 개발자가 실제 작업에 맞�
 타깃 모델은 고정합니다. Draft가 토큰을 제안하고, 타깃이 검증합니다.
 새로운 speculative decoding 논문을 매일 검토하고, 선별한 아이디어는 [논문 실험](#논문-실험)으로 구현해 확인합니다.
 
-소스 버전 **0.2.0** · [변경 이력](CHANGELOG.md) · [향후 계획](plans/README.md)
+소스 버전 **0.3.0** · [변경 이력](CHANGELOG.md) · [향후 계획](plans/README.md)
 
 https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
 

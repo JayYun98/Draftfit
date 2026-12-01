@@ -3,7 +3,15 @@
 User-visible changes are recorded here. Package publication is a separate,
 explicitly approved operation; a Git version tag does not imply a PyPI release.
 
-## Unreleased
+## [0.3.0] — 2026-12-01
+
+- Train compatible DSpark, DFlash and DFlash2 drafts together and export each method separately.
+  The [unattended controller](docs/UNATTENDED_NATIVE.md) runs within user-defined phases and limits.
+- Browse [speculative decoding paper experiments](draftfit/research/papers/README.md) by task.
+  New examples include DICE token ranking and session lookup.
+- Serving and GPU evidence applies only to the recorded configurations.
+  Native vLLM BF16 feature parity failed; full DFlash2 serving correctness remains open.
+  See the [support matrix](docs/PUBLIC_SUPPORT.md) before selecting a runtime.
 
 - Add five opt-in research recipes: TableTune, D3D corrected KL, DForkTree scoring,
   MFD prefix selection, and REAL loss. The research test suite runs separately
