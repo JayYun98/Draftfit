@@ -16,7 +16,7 @@ Inference teams and researchers can use the same workflow to compare methods.
 Your target stays frozen. The draft proposes tokens; the target verifies them.
 We also review new speculative decoding papers daily and test selected ideas in [paper experiments](#speculative-decoding-papers).
 
-Source version **0.2.0** · [Changelog](CHANGELOG.md) · [Upcoming work](plans/README.md)
+Source version **0.3.0** · [Changelog](CHANGELOG.md) · [Upcoming work](plans/README.md)
 
 https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
 
