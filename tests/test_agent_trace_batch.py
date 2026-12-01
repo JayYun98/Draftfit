@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from draftfit.agent_traces.batch import CallSnapshot, snapshot
+from draftfit.agent_traces.dataset import snapshot
+from draftfit.agent_traces.storage import CallSnapshot
 
 
 class BatchSnapshotTest(unittest.TestCase):
@@ -59,7 +60,7 @@ class BatchSnapshotTest(unittest.TestCase):
 
     def test_filtered_parent_still_groups_eligible_forks(self):
         from draftfit.agent_traces.lineage import split_call_sessions
-        from draftfit.agent_traces.trainer import session_split
+        from draftfit.agent_traces.replay_dataset import session_split
 
         calls = [
             dict(session_id="p"),
@@ -111,7 +112,7 @@ class BatchSnapshotTest(unittest.TestCase):
     def test_project_watch_selects_only_latest_matching_rollouts(self):
         import os
 
-        from draftfit.agent_traces.batch import source_files
+        from draftfit.agent_traces.dataset import source_files
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

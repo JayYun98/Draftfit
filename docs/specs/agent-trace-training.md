@@ -65,3 +65,19 @@ fresh output path and choose the minimum length in visible response tokens:
 ```sh
 python -m draftfit.agent_traces.selection all-calls.jsonl long-text.jsonl --min-text-tokens 64
 ```
+
+### Ownership and compatibility
+
+| Boundary | Responsibility |
+| --- | --- |
+| Collectors and gateways | Authenticate sources, persist source payloads and recover observed calls. They do not choose training policy. |
+| Format adapters | Convert each producer's output to a normalized call. Preserve custom tools, reasoning blocks, original token evidence, fidelity and source lineage. |
+| Dataset preparation | Deduplicate calls, select text, assign related sessions together, and render training windows and masks. Both the trainer and [pretokenized export](../AGENT_TRACE_REPLAY_EXPORT.md) consume the same window iterator. |
+| Workspace scheduler | Persist source registrations and deadlines, acquire the shared job slot, and launch a manifest. |
+| Recipe registry and trainer | The registry supplies the target and recipe settings. The trainer consumes prepared partitions, computes gradients and writes checkpoints. |
+
+Existing manifests, receipts and saved schedules retain their format. The changed
+training implementation invalidates the old reuse fingerprint once. Subsequent
+unchanged jobs reuse the verified checkpoint as before. Window budgets still
+consume the existing deterministic snapshot order; this refactor does not
+rebalance earlier runs or move sessions between partitions.

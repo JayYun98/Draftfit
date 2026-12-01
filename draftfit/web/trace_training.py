@@ -9,19 +9,20 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from draftfit.agent_traces.batch import save
+from draftfit.agent_traces.formats import SourceKind
+from draftfit.agent_traces.recipes import RecipeName, recipe_catalog, resolve_recipe
+from draftfit.agent_traces.storage import save
 
 ACTIVE = ("queued", "running", "cancelling")
 
 
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["transcript", "codex", "claude", "pi", "hermes", "langfuse", "otel"]
+    kind: SourceKind
     path: str | None = Field(default=None, min_length=1)
     managed: bool = False
     project_cwd: str | None = None
@@ -32,9 +33,7 @@ class Schedule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
     interval_minutes: int = Field(default=1440, ge=1, le=525600)
-    recipe: Literal[
-        "tiny-cpu", "qwen3-4b-dspark", "qwen3-4b-dspark-smoke", "qwen3-4b-dspark-heads"
-    ]
+    recipe: RecipeName
     base_draft: str | None = None
 
 
@@ -98,6 +97,7 @@ class TraceTraining:
                 runs.append(run)
             return {
                 "schedule": schedule,
+                "recipes": recipe_catalog(),
                 "next_run_at": schedule["next_run_at"],
                 "sources": self.store.list("trace_source"),
                 "runs": runs,
@@ -182,7 +182,7 @@ class TraceTraining:
 
     def configure(self, body: Schedule):
         with self.lock:
-            data = body.model_dump()
+            data = body.model_dump(mode="json")
             current = self.schedule()
             if not body.enabled and all(
                 current.get(k) == v for k, v in data.items() if k != "enabled"
@@ -190,13 +190,11 @@ class TraceTraining:
                 return self.store.put(
                     "trace_schedule", {**current, "enabled": False, "next_run_at": None}
                 )
-            if body.recipe != "tiny-cpu":
-                if not body.base_draft:
-                    raise ValueError(
-                        "Choose a local Qwen3-4B DSpark checkpoint directory."
-                    )
+            recipe = resolve_recipe(body.recipe, body.base_draft)
+            if recipe.training_settings is not None:
                 base = (
-                    self.engine.project / Path(body.base_draft).expanduser()
+                    self.engine.project
+                    / Path(recipe.training_settings["base_draft"]).expanduser()
                 ).resolve()
                 if not (base / "config.json").is_file() or not any(
                     base.glob("*.safetensors")
@@ -205,8 +203,6 @@ class TraceTraining:
                         "The base draft must contain config.json and safetensors weights."
                     )
                 data["base_draft"] = str(base)
-            elif body.base_draft is not None:
-                raise ValueError("The CPU validation recipe initializes its own draft.")
             if body.enabled:
                 self.check_ready(body.recipe)
             return self.store.put(

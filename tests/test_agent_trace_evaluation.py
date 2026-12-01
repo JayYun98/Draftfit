@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import torch
 
-from draftfit.agent_traces.batch import encode
 from draftfit.agent_traces.evaluation import decode, held_out
+from draftfit.agent_traces.storage import encode
 from draftfit.agent_traces.trainer import _tiny_models
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 

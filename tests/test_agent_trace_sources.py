@@ -47,8 +47,8 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(a["response"]["tool_calls"][1]["custom"]["input"], "diff")
 
     def test_only_leading_text_event_becomes_a_partial_training_response(self):
-        from draftfit.agent_traces.batch import CallSnapshot
         from draftfit.agent_traces.selection import write_examples
+        from draftfit.agent_traces.storage import CallSnapshot
 
         def item(typ, **fields):
             return dict(type="response_item", payload=dict(type=typ, **fields))

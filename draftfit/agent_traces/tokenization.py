@@ -53,11 +53,11 @@ def prompt_agreement(prompt, original):
 
 
 def _messages(message):
-    from .sources import _blocks
+    from .formats import normalize_blocks
 
     content = message.get("content")
     if isinstance(content, list):
-        messages = list(_blocks(message["role"], content))
+        messages = list(normalize_blocks(message["role"], content))
     else:
         messages = [dict(message)]
     for msg in messages:

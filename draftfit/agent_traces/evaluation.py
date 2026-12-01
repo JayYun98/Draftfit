@@ -20,7 +20,7 @@ from transformers import AutoTokenizer, DynamicCache, Qwen3ForCausalLM
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 
 from . import tokenization
-from .batch import encode
+from .storage import encode
 
 
 def digest(value):

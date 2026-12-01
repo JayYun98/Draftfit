@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import fcntl
 import hashlib
 import hmac
 import json
@@ -153,6 +152,13 @@ def timestamp(value):
     return dt.astimezone(timezone.utc)
 
 
+def refresh_sources(sources):
+    """Pull managed sources before snapshotting. File and push sources are already local."""
+    for source in sources:
+        if source.get("managed") and source["kind"] == "langfuse":
+            sync(Path(source["path"]), None)
+
+
 def sync(directory, since):
     """Upsert generations into this spool and advance its completed time window."""
     directory = private_dir(Path(directory))
@@ -182,6 +188,8 @@ def sync(directory, since):
     with os.fdopen(
         os.open(lock_path, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "w"
     ) as lock:
+        import fcntl
+
         fcntl.flock(lock, fcntl.LOCK_EX)
         end = datetime.now(timezone.utc)
         previous = timestamp(checkpoint.read_text()) if checkpoint.exists() else None

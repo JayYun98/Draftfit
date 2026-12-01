@@ -5,8 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from .batch import EXTENSIONS, CallSnapshot, encode
+from .formats import EXTENSIONS, leading_text_before_tool
 from .sources import read_calls
+from .storage import CallSnapshot, encode
 
 DEFAULT_MIN_TEXT_TOKENS = 64
 
@@ -25,11 +26,7 @@ def write_examples(calls, destination, tokenizer, minimum):
         try:
             for call in calls:
                 reply = call["response"]
-                before_tool = (
-                    call.get("source") == "codex"
-                    and call.get("provenance", {}).get("leading_text_event") is True
-                    and bool(reply.get("tool_calls"))
-                )
+                before_tool = leading_text_before_tool(call)
                 if before_tool:
                     reply = {"role": "assistant", "content": reply["content"]}
                     call = {
@@ -71,15 +68,9 @@ def write_examples(calls, destination, tokenizer, minimum):
     )
 
 
-def target_tokenizer():
-    from transformers import AutoTokenizer
-
-    from .trainer import REVISION, TARGET
-
-    return AutoTokenizer.from_pretrained(TARGET, revision=REVISION)
-
-
 def main():
+    from .recipes import target_tokenizer
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("output", type=Path)

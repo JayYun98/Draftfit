@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TraceTraining } from "./TraceTraining";
 
+const recipes = [{ name: "tiny-cpu", description: "CPU recipe from the server", requires_base_draft: false }];
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("preserves schedule edits when registering a source and sends only writable schedule fields", async () => {
@@ -12,7 +14,7 @@ it("preserves schedule edits when registering a source and sends only writable s
         if (url.endsWith("/sources")) sources.push({ id: "1", ...JSON.parse(String(init?.body)) });
         if (url.endsWith("/schedule")) Object.assign(schedule, JSON.parse(String(init?.body)));
         if (url.endsWith("/sources/1")) sources.pop();
-        return Response.json({ schedule, sources, runs: [], next_run_at: null });
+        return Response.json({ recipes, schedule, sources, runs: [], next_run_at: null });
     });
     vi.stubGlobal("fetch", fetcher);
     render(<TraceTraining allowExecution />);
@@ -31,7 +33,7 @@ it("preserves schedule edits when registering a source and sends only writable s
 });
 
 it("shows the failed run and duplicate receipt while local execution is disabled", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ sources: [{ id: "1", kind: "pi", path: "data" }],
+    vi.stubGlobal("fetch", async () => Response.json({ recipes, sources: [{ id: "1", kind: "pi", path: "data" }],
         schedule: { enabled: false, interval_minutes: 60, recipe: "tiny" }, next_run_at: null,
         runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5 },
             { id: "r2", started_at: null, status: "failed", error: "Invalid training recipe" }] }));
@@ -52,7 +54,7 @@ it("starts a manual run with the saved recipe and reads back its status", async 
             launched = true;
             return Response.json({ id: "r1" });
         }
-        return Response.json({ sources: [{ id: "1", kind: "otel", path: "data" }],
+        return Response.json({ recipes, sources: [{ id: "1", kind: "otel", path: "data" }],
             schedule: { enabled: false, interval_minutes: 60, recipe: "tiny-cpu" }, next_run_at: null,
             runs: launched ? [{ id: "r1", status: "queued", started_at: null }] : [] });
     });
@@ -71,7 +73,7 @@ it.each([["otel", "DRAFTFIT_PRODUCER_TOKEN"], ["langfuse", "LANGFUSE_PUBLIC_KEY"
                 expect(JSON.parse(String(init?.body))).toEqual({ kind, managed: true });
                 sources.push({ id: "managed", kind, managed: true, path: "/work/spool" });
             }
-            return Response.json({ sources, runs: [], schedule: { enabled: false, interval_minutes: 60, recipe: "" }, next_run_at: null });
+            return Response.json({ recipes, sources, runs: [], schedule: { enabled: false, interval_minutes: 60, recipe: "" }, next_run_at: null });
         });
         render(<TraceTraining allowExecution />);
         fireEvent.change(await screen.findByLabelText("Local trace path"), { target: { value: "old-path" } });
@@ -84,3 +86,24 @@ it.each([["otel", "DRAFTFIT_PRODUCER_TOKEN"], ["langfuse", "LANGFUSE_PUBLIC_KEY"
         expect(screen.getByText("Local spool path")).toBeTruthy();
     }
 );
+
+it("uses server recipe metadata for the description, checkpoint field and saved payload", async () => {
+    const extra = { name: "test-profile", description: "Requires a local checkpoint.", requires_base_draft: true };
+    const fetcher = vi.fn(async () => Response.json({
+        recipes: [...recipes, extra], sources: [], runs: [], next_run_at: null,
+        schedule: { enabled: false, interval_minutes: 15, recipe: "tiny-cpu" },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<TraceTraining allowExecution />);
+    const select = await screen.findByLabelText("Training recipe");
+    expect(screen.getByText(recipes[0].description)).toBeTruthy();
+    expect(screen.queryByLabelText("Base draft checkpoint directory")).toBeNull();
+    fireEvent.change(select, { target: { value: extra.name } });
+    expect(screen.getByText(extra.description)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Base draft checkpoint directory"), { target: { value: " base " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    expect(fetcher).toHaveBeenCalledWith("/api/trace-training/schedule", expect.objectContaining({
+        method: "PUT", body: JSON.stringify({ enabled: false, interval_minutes: 15, recipe: extra.name, base_draft: "base" }),
+    }));
+    await screen.findByText(recipes[0].description);
+});

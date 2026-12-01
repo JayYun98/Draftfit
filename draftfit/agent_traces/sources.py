@@ -9,15 +9,11 @@ from .formats import (
     IncompleteCallWarning,
     NormalizedCall,
     SourceKind,
-    _otel as _otel,  # Compatibility for the web fixture that consumes located rows.
     capture_attribute,
     normalize_blocks,
     normalize_otlp,
     normalize_records,
 )
-
-# Compatibility for the replay tokenizer until its import is migrated.
-_blocks = normalize_blocks
 
 __all__ = [
     "EXTENSIONS",

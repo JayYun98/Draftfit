@@ -60,7 +60,7 @@ def test_capture_metadata_bounds_and_raw_body_is_not_a_fallback():
 
     import pytest
 
-    from draftfit.agent_traces.sources import _otel
+    from draftfit.agent_traces.formats import normalize_otlp
 
     attrs = {
         "gen_ai.request.model": "model",
@@ -79,7 +79,9 @@ def test_capture_metadata_bounds_and_raw_body_is_not_a_fallback():
             ],
         }
         return next(
-            _otel([(1, {"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]})])
+            normalize_otlp(
+                {"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]}, line=1
+            )
         )
 
     assert "original_input_ids" not in call()

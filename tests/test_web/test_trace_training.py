@@ -73,3 +73,30 @@ def test_disable_after_checkpoint_has_moved(tmp_path):
         base.rename(tmp_path / "moved")
         client.put(API + "/schedule", json={**cfg, "enabled": False}).raise_for_status()
         assert client.get(API).json()["next_run_at"] is None
+
+
+def test_recipe_catalog_and_existing_schedule_payloads(tmp_path):
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_text("{}")
+    (base / "model.safetensors").touch()
+    with TestClient(create_app(tmp_path, tmp_path / "state")) as client:
+        login(client)
+        catalog = client.get(API).json()["recipes"]
+        assert len(catalog) == 4
+        for entry in catalog:
+            body = {"recipe": entry["name"], "enabled": False, "interval_minutes": 7}
+            with_base = {**body, "base_draft": "base"}
+            valid, invalid = (
+                (with_base, body) if entry["requires_base_draft"] else (body, with_base)
+            )
+            assert client.put(API + "/schedule", json=invalid).status_code == 400
+            stored = client.put(API + "/schedule", json=valid)
+            stored.raise_for_status()
+            assert stored.json()["recipe"] == body["recipe"]
+            if entry["requires_base_draft"]:
+                assert stored.json()["base_draft"] == str(base)
+            assert client.get(API).json()["schedule"] == stored.json()
+        assert (
+            client.put(API + "/schedule", json={"recipe": "unknown"}).status_code == 422
+        )

@@ -12,6 +12,9 @@ os.environ["WANDB_MODE"] = "disabled"
 
 def load_tests(loader, tests, pattern):
     modules = [
+        "tests.test_trace_layering",
+        "tests.test_agent_trace_recipes",
+        "tests.test_agent_trace_replay_dataset",
         "tests.test_agent_trace_sources",
         "tests.test_agent_trace_collector",
         "tests.test_agent_trace_gateway",

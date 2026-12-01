@@ -32,3 +32,4 @@ include docs/reports/agent-trace-langfuse.md
 include docs/reports/agent-trace-live-evaluation.md
 include docs/reports/agent-trace-live-qwen.jsonl
 include docs/reports/agent-trace-live-tiny.jsonl
+include docs/AGENT_TRACE_REPLAY_EXPORT.md

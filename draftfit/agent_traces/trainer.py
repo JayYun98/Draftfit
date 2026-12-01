@@ -2,25 +2,20 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import torch
-from transformers import AutoTokenizer, Qwen3Config, Qwen3ForCausalLM
+from transformers import Qwen3Config, Qwen3ForCausalLM
 
 from draftfit.algorithms.common.dflash_family_model import OnlineDSparkModel
 from draftfit.assets import _root
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 from draftfit.offline_capture.transformers import OfflineTransformersCapture
 
-from .lineage import split_call_sessions
-from .tokenization import prompt_agreement, tokenize_call
-
-TARGET = "Qwen/Qwen3-4B"
-REVISION = "1cfa9a7208912126459214e8b04321603b3df60c"
+from .recipes import REVISION, TARGET, target_tokenizer
+from .replay_dataset import ReplayDataset
 
 
 def _tiny_models():
@@ -71,7 +66,7 @@ def _tiny_models():
 def _production_models(device):
     # The tokenizer and the frozen teacher must come from the same snapshot.
     target, revision = TARGET, REVISION
-    tokenizer = AutoTokenizer.from_pretrained(target, revision=revision)
+    tokenizer = target_tokenizer()
     teacher = Qwen3ForCausalLM.from_pretrained(
         target,
         revision=revision,
@@ -82,38 +77,6 @@ def _production_models(device):
     return teacher, tokenizer, config
 
 
-def session_split(sessions, previous=None):
-    """Seed missing partitions once; only unseen sessions may receive a new role."""
-    active = set(sessions)
-    if len(active) < 2:
-        raise ValueError("at least two independent sessions are required")
-    history = {name: set(ids) for name, ids in (previous or {}).items()}
-    names = ("train", "eval", "test")
-    if set(history) - set(names):
-        raise ValueError("unknown session partition")
-    for name in names:
-        history.setdefault(name, set())
-    known = set.union(*history.values())
-    if len(known) != sum(map(len, history.values())):
-        raise ValueError("overlapping previous session partitions")
-    unseen = sorted(active - known, key=lambda s: hashlib.sha256(s.encode()).digest())
-    for name in names[: 3 if len(active) >= 3 else 2]:
-        if not active & history[name] and unseen:
-            history[name].add(unseen.pop())
-    quota = max(1, len(active) // 10)
-    for name in ("eval", "test") if len(active) >= 3 else ("eval",):
-        need = quota - len(active & history[name])
-        for _ in range(min(need, len(unseen))):
-            history[name].add(unseen.pop())
-    history["train"].update(unseen)
-    split = {name: sorted(ids & active) for name, ids in history.items()}
-    if not split["train"] or not split["eval"]:
-        raise ValueError(
-            "need new independent sessions to restore a missing train/eval partition"
-        )
-    return split, {name: sorted(ids) for name, ids in history.items()}
-
-
 def train_batch(
     calls: list[dict],
     recipe: str,
@@ -122,6 +85,13 @@ def train_batch(
     previous_split=None,
     lineage_calls=None,
 ) -> dict:
+    """Compatibility entry point for callers with selected trace calls."""
+    return train_dataset(
+        ReplayDataset(calls, previous_split, lineage_calls), recipe, output
+    )
+
+
+def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
     """Return checkpoint path, metrics, replay fidelity counts and session split.
 
     tiny-cpu uses a seeded random teacher. qwen3-4b-dspark uses pinned Qwen3
@@ -155,14 +125,6 @@ def train_batch(
             raise ValueError("expected qwen3-4b-dspark recipe and a local base_draft")
         profile = settings["recipe"]
         base_draft = (recipe_file.parent / settings["base_draft"]).resolve(strict=True)
-    split, assignment_history = split_call_sessions(
-        calls if lineage_calls is None else lineage_calls,
-        previous_split,
-        session_split,
-        eligible_sessions=(
-            {c["session_id"] for c in calls} if lineage_calls is not None else None
-        ),
-    )
     output = Path(output).resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise FileExistsError("training output must be new or empty")
@@ -266,48 +228,13 @@ def train_batch(
         metrics = {"optimizer_steps": 0}
         diagnostics = []
         for name in ("train", "eval"):
-            session_ids = split[name]
             train = name == "train"
             draft.train(train)
             losses = []
             step_count = 0
-            partition = set(session_ids)
-            for call in calls:
-                if caps[name] and step_count >= caps[name]:
-                    break
-                if call["session_id"] not in partition:
-                    continue
-                replay = tokenize_call(call, tokenizer, limit)
-                original = call.get("original_input_ids", call.get("input_ids"))
-                diag = {
-                    k: call[k]
-                    for k in ("session_id", "trace_id", "call_id", "fidelity")
-                }
-                diag.update(
-                    prompt_tokens=replay.prompt_length,
-                    response_tokens=len(replay.ids) - replay.prompt_length,
-                    original_input_diff=prompt_agreement(
-                        replay.ids[: replay.prompt_length], original
-                    ),
-                    source_template_matches=(
-                        call.get("chat_template", call.get("template"))
-                        == tokenizer.chat_template
-                        if "chat_template" in call or "template" in call
-                        else None
-                    ),
-                )
-                windows = []
-                observed_response_tokens = 0
-                for window in replay.windows(limit):
-                    if caps[name] and step_count >= caps[name]:
-                        break
-                    observed_response_tokens += (
-                        len(window.ids) - window.prompt_length - bool(windows)
-                    )
-                    if not windows:
-                        diag["dropped_prompt_tokens"] = (
-                            replay.prompt_length - window.prompt_length
-                        )
+            for diag, windows in dataset.groups(name, tokenizer, limit, caps[name]):
+                window_losses = []
+                for window in windows:
                     ids = torch.tensor([window.ids], device=teacher.device)
                     features = capture.capture(
                         input_ids=ids,
@@ -341,11 +268,9 @@ def train_batch(
                             optimizer.step()
                             metrics["optimizer_steps"] += 1
                     step_count += 1
-                    windows.append(float(loss.detach()))
-                diag["windows"] = len(windows)
-                diag["processed_response_tokens"] = observed_response_tokens
+                    window_losses.append(float(loss.detach()))
                 diagnostics.append(diag)
-                losses.append(sum(windows) / len(windows))
+                losses.append(sum(window_losses) / len(window_losses))
             metrics[name + "_windows"] = step_count
             metrics[name + "_calls"] = len(losses)
             metrics[name + "_loss"] = sum(losses) / len(losses)
@@ -369,7 +294,7 @@ def train_batch(
         for key, weight in draft.state_dict().items():
             if not torch.equal(weight.cpu(), reloaded[key]):
                 raise ValueError("exported DSpark weight differs after reload")
-        (staged / "session-split.json").write_text(json.dumps(assignment_history))
+        (staged / "session-split.json").write_text(json.dumps(dataset.history))
         staged.rename(output)
     return {
         "recipe": recipe,
@@ -380,7 +305,7 @@ def train_batch(
         "target_revision": None if profile == "tiny-cpu" else REVISION,
         "base_draft": str(base_draft) if base_draft else None,
         "metrics": metrics,
-        "split": split,
+        "split": dataset.split,
         "max_length": limit,
         "device": device,
         "dtype": str(teacher.dtype),
@@ -392,5 +317,5 @@ def train_batch(
         "split_history": str(output / "session-split.json"),
         "replay_fidelity": "template_reconstructed",
         "replay": diagnostics,
-        "source_fidelity": dict(Counter(c["fidelity"] for c in calls)),
+        "source_fidelity": dataset.source_fidelity(),
     }

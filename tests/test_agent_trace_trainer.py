@@ -7,12 +7,13 @@ from pathlib import Path
 
 import torch
 
+from draftfit.agent_traces.replay_dataset import session_split
 from draftfit.agent_traces.tokenization import (
     prompt_agreement,
     prompt_ids,
     tokenize_call,
 )
-from draftfit.agent_traces.trainer import _tiny_models, session_split, train_batch
+from draftfit.agent_traces.trainer import _tiny_models, train_batch
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 
 

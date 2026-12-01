@@ -3,17 +3,12 @@ import { TraceGateways } from "./TraceGateways";
 import { api } from "./api";
 
 const sourceKinds = { codex: "Codex", claude: "Claude", pi: "Pi", hermes: "Hermes", transcript: "Message transcript", langfuse: "Langfuse", otel: "OpenTelemetry" };
-const recipes: Record<string, string> = {
-    "qwen3-4b-dspark-heads": "Adapt the Markov and confidence heads. Up to 16 updates and 4 validation windows at 512 tokens.",
-    "qwen3-4b-dspark-smoke": "Validate your existing Qwen3 4B draft with one head update and one validation window.",
-    "tiny-cpu": "Seeded tiny DSpark model for local CPU validation.",
-    "qwen3-4b-dspark": "Fine-tune a compatible Qwen3 4B DSpark draft on BF16 CUDA or Apple MPS.",
-};
+type Recipe = { name: string; description: string; requires_base_draft: boolean };
 type Kind = keyof typeof sourceKinds;
 type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null };
 type Run = { id: string; status: string; started_at: number | null; finished_at: number | null;
     error: string | null; call_count: number | null; output: unknown; checkpoint?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
-type Snapshot = { sources: { id: string; kind: Kind; path: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
+type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
 const root = "/trace-training";
 const time = (seconds: number | null) => seconds == null ? "—" : new Date(seconds * 1000).toLocaleString();
 function ConnectionSetup({ kind }: { kind: Kind }) {
@@ -60,6 +55,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
         finally { refresh(v => v + 1); setBusy(false); }
     }
     const schedule = draft ?? data?.schedule;
+    const recipeInfo = data?.recipes.find(r => r.name === schedule?.recipe);
     return <div className="trace-training">
         {(error || loadError) && <div className="notice error" role="alert">{error || loadError}</div>}
         <section className="card"><div className="trace-heading"><h2>Trace sources</h2>
@@ -92,7 +88,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                 <p>{data.schedule.enabled ? `Next run: ${time(data.next_run_at)}` : "Automatic runs are off."}</p>
                 <form onSubmit={e => { e.preventDefault(); void change(async () => {
                     const { enabled, interval_minutes, recipe } = schedule;
-                    await api(root + "/schedule", { enabled, interval_minutes, recipe: recipe.trim(), ...(recipe !== "tiny-cpu" ? { base_draft: schedule.base_draft?.trim() } : {}) }, "PUT"); setDraft(null);
+                    await api(root + "/schedule", { enabled, interval_minutes, recipe: recipe.trim(), ...(recipeInfo?.requires_base_draft ? { base_draft: schedule.base_draft?.trim() } : {}) }, "PUT"); setDraft(null);
                 }); }}>
                     <label className="trace-toggle"><input type="checkbox" checked={schedule.enabled} disabled={busy || (!schedule.enabled && (!allowExecution || !data.sources.length))}
                         onChange={e => setDraft({ ...schedule, enabled: e.target.checked })} />Enable automatic runs</label>
@@ -100,10 +96,10 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                         value={schedule.interval_minutes || ""} onChange={e => setDraft({ ...schedule, interval_minutes: Number(e.target.value) })} /></label>
                     <div><label>Training recipe<select required aria-describedby="trace-recipe-description" value={schedule.recipe} disabled={busy} onChange={e => setDraft({ ...schedule, recipe: e.target.value })}>
                         <option value="">Choose a recipe</option>
-                        {[...new Set([...Object.keys(recipes), data.schedule.recipe].filter(Boolean))].map(recipe =>
+                        {[...new Set([...data.recipes.map(r => r.name), data.schedule.recipe].filter(Boolean))].map(recipe =>
                             <option key={recipe} value={recipe}>{recipe}</option>)}</select></label>
-                        <small id="trace-recipe-description">{recipes[schedule.recipe] ?? "Choose the recipe for manual and scheduled runs."}</small></div></div>
-                    {schedule.recipe.startsWith("qwen3-4b-dspark") && <label>Base draft checkpoint directory<input required
+                        <small id="trace-recipe-description">{recipeInfo?.description ?? "Choose the recipe for manual and scheduled runs."}</small></div></div>
+                    {recipeInfo?.requires_base_draft && <label>Base draft checkpoint directory<input required
                         value={schedule.base_draft ?? ""} onChange={e => setDraft({ ...schedule, base_draft: e.target.value })} /></label>}
                     <button className="button secondary" disabled={busy || !draft || !schedule.recipe.trim()}>Save schedule</button></form>
             </section>

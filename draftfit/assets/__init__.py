@@ -34,6 +34,7 @@ DOCUMENTS = (
     "docs/reports/agent-trace-live-qwen.jsonl",
     "docs/reports/agent-trace-live-tiny.jsonl",
     "docs/AGENT_TRACE_SOURCES.md",
+    "docs/AGENT_TRACE_REPLAY_EXPORT.md",
     "docs/AGENT_TRACE_COLLECTOR.md",
     "docs/AGENT_TRACE_GATEWAY.md",
     "docs/benchmarks/agent-trace-evaluation.md",
