@@ -1,0 +1,304 @@
+"""Persistent local batch schedules sharing the workspace's job lock and runner."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from draftfit.agent_traces.batch import save
+
+ACTIVE = ("queued", "running", "cancelling")
+
+
+class Source(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["transcript", "codex", "claude", "pi", "hermes", "langfuse", "otel"]
+    path: str | None = Field(default=None, min_length=1)
+    managed: bool = False
+    project_cwd: str | None = None
+    recent_sessions: int = Field(default=4, ge=2, le=100)
+
+
+class Schedule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    interval_minutes: int = Field(default=1440, ge=1, le=525600)
+    recipe: Literal[
+        "tiny-cpu", "qwen3-4b-dspark", "qwen3-4b-dspark-smoke", "qwen3-4b-dspark-heads"
+    ]
+    base_draft: str | None = None
+
+
+class TraceTraining:
+    def __init__(self, store, jobs, engine, lock, allowed):
+        self.store, self.jobs, self.engine = store, jobs, engine
+        self.lock, self.allowed = lock, allowed
+        self.stop = threading.Event()
+        self.thread = None
+        self.router = APIRouter(prefix="/api/trace-training")
+        for route, method, endpoint in [
+            ("", "GET", self.state),
+            ("/sources", "POST", self.add),
+            ("/sources/{ident}", "DELETE", self.remove),
+            ("/schedule", "PUT", self.configure),
+            ("/run", "POST", self.run_now),
+        ]:
+            self.router.add_api_route(route, endpoint, methods=[method])
+
+    def schedule(self):
+        saved = self.store.list("trace_schedule")
+        return (
+            saved[0]
+            if saved
+            else {
+                "id": "trace_schedule",
+                "enabled": False,
+                "interval_minutes": 1440,
+                "recipe": "",
+                "next_run_at": None,
+            }
+        )
+
+    def state(self):
+        with self.lock:
+            schedule = self.schedule()
+            runs = []
+            for job in self.store.list("job"):
+                if job["name"] != "trace-training":
+                    continue
+                run = {
+                    k: job.get(k)
+                    for k in ("id", "status", "started_at", "finished_at", "error")
+                }
+                result = self.store.path(job["metadata"]["folder"]) / "result.json"
+                if job["status"] == "succeeded" and result.is_file():
+                    receipt = json.loads(result.read_text())
+                    run.update(
+                        call_count=receipt["call_count"], output=receipt["output"]
+                    )
+                    training = receipt.get("training", {})
+                    run["metrics"] = training.get("metrics", {})
+                    run["checkpoint"] = training.get("checkpoint")
+                    run["sessions"] = {
+                        k: len(v) for k, v in training.get("split", {}).items()
+                    }
+                    if receipt.get("unchanged"):
+                        run["status"] = "unchanged"
+                if run["status"] == "failed" and not run["error"]:
+                    run["error"] = "Training failed. Open the job log for details."
+                runs.append(run)
+            return {
+                "schedule": schedule,
+                "next_run_at": schedule["next_run_at"],
+                "sources": self.store.list("trace_source"),
+                "runs": runs,
+            }
+
+    def add(self, body: Source):
+        if body.project_cwd is not None:
+            if body.kind != "codex" or body.path or body.managed:
+                raise ValueError(
+                    "A project watch uses the native Codex sessions directory."
+                )
+            project = (
+                self.engine.project / Path(body.project_cwd).expanduser()
+            ).resolve(strict=True)
+            codex_home = Path(
+                os.environ.get("CODEX_HOME", Path.home() / ".codex")
+            ).expanduser()
+            path = (codex_home / "sessions").resolve(strict=True)
+            if not project.is_dir() or not path.is_dir():
+                raise ValueError(
+                    "The project and Codex session directories must exist."
+                )
+        elif body.managed:
+            if body.kind not in {"otel", "langfuse"} or body.path is not None:
+                raise ValueError(
+                    "Managed connections support OpenTelemetry and Langfuse only."
+                )
+            path = self.store.path("trace-inbox/" + body.kind)
+            path.mkdir(parents=True, mode=0o700, exist_ok=True)
+        else:
+            if not body.path:
+                raise ValueError("Choose a local trace path.")
+            path = (self.engine.project / Path(body.path).expanduser()).resolve()
+            if not (path.is_dir() or path.is_file()):
+                raise ValueError("Choose an existing local file or directory.")
+            if self.store.root.is_relative_to(path) or path.is_relative_to(
+                self.store.root
+            ):
+                raise ValueError(
+                    "Choose a source separate from the workspace state directory."
+                )
+        with self.lock:
+            for source in self.store.list("trace_source"):
+                if (
+                    source["kind"],
+                    source["path"],
+                    source.get("project_cwd"),
+                    source.get("recent_sessions"),
+                ) == (
+                    body.kind,
+                    str(path),
+                    str(project) if body.project_cwd is not None else None,
+                    body.recent_sessions if body.project_cwd is not None else None,
+                ):
+                    return source
+            return self.store.put(
+                "trace_source",
+                {
+                    "id": uuid.uuid4().hex,
+                    "kind": body.kind,
+                    "managed": body.managed,
+                    "path": str(path),
+                    **(
+                        {
+                            "project_cwd": str(project),
+                            "recent_sessions": body.recent_sessions,
+                        }
+                        if body.project_cwd is not None
+                        else {}
+                    ),
+                },
+            )
+
+    def remove(self, ident: str):
+        with self.lock:
+            self.store.delete("trace_source", ident)
+            if not self.store.list("trace_source"):
+                config = self.schedule()
+                config.update(enabled=False, next_run_at=None)
+                self.store.put("trace_schedule", config)
+        return {"removed": ident}
+
+    def configure(self, body: Schedule):
+        with self.lock:
+            data = body.model_dump()
+            current = self.schedule()
+            if not body.enabled and all(
+                current.get(k) == v for k, v in data.items() if k != "enabled"
+            ):
+                return self.store.put(
+                    "trace_schedule", {**current, "enabled": False, "next_run_at": None}
+                )
+            if body.recipe != "tiny-cpu":
+                if not body.base_draft:
+                    raise ValueError(
+                        "Choose a local Qwen3-4B DSpark checkpoint directory."
+                    )
+                base = (
+                    self.engine.project / Path(body.base_draft).expanduser()
+                ).resolve()
+                if not (base / "config.json").is_file() or not any(
+                    base.glob("*.safetensors")
+                ):
+                    raise ValueError(
+                        "The base draft must contain config.json and safetensors weights."
+                    )
+                data["base_draft"] = str(base)
+            elif body.base_draft is not None:
+                raise ValueError("The CPU validation recipe initializes its own draft.")
+            if body.enabled:
+                self.check_ready(body.recipe)
+            return self.store.put(
+                "trace_schedule",
+                {
+                    "id": "trace_schedule",
+                    **data,
+                    "next_run_at": (
+                        time.time() + body.interval_minutes * 60
+                        if body.enabled
+                        else None
+                    ),
+                },
+            )
+
+    def check_ready(self, recipe):
+        if not self.allowed:
+            raise HTTPException(
+                409, "Start the workspace with --allow-local-execution to train."
+            )
+        if not self.store.list("trace_source") or not recipe.strip():
+            raise ValueError("Register a source and save a training recipe first.")
+
+    def launch(self, config):
+        self.check_ready(config["recipe"])
+        jobs = self.store.list("job")
+        if any(job["status"] in ACTIVE for job in jobs):
+            raise HTTPException(409, "A workspace job is active.")
+        relative = "trace-batches/" + uuid.uuid4().hex
+        folder = self.store.path(relative)
+        folder.mkdir(parents=True, mode=0o700)
+        previous = next(
+            (
+                self.store.path(j["metadata"]["folder"]) / "result.json"
+                for j in jobs
+                if j["name"] == "trace-training"
+                and j["status"] == "succeeded"
+                and (self.store.path(j["metadata"]["folder"]) / "result.json").is_file()
+            ),
+            None,
+        )
+        manifest = folder / "manifest.json"
+        save(
+            manifest,
+            {
+                "sources": self.store.list("trace_source"),
+                "recipe": config["recipe"],
+                "previous": str(previous) if previous else None,
+                "base_draft": config.get("base_draft"),
+            },
+        )
+        return self.jobs.start(
+            "trace-training",
+            [[self.engine.python, "-m", "draftfit.agent_traces.batch", str(manifest)]],
+            self.engine.project,
+            metadata={"folder": relative},
+            timeout=86400,
+        )
+
+    def run_now(self):
+        with self.lock:
+            return self.launch(self.schedule())
+
+    def tick(self):
+        with self.lock:
+            config = self.schedule()
+            if (
+                not self.allowed
+                or not config["enabled"]
+                or config["next_run_at"] > time.time()
+            ):
+                return
+            if any(job["status"] in ACTIVE for job in self.store.list("job")):
+                return
+            config["next_run_at"] = time.time() + config["interval_minutes"] * 60
+            self.store.put("trace_schedule", config)
+            self.launch(config)
+
+    def start(self):
+        def loop():
+            while not self.stop.wait(1):
+                try:
+                    self.tick()
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Trace schedule could not start"
+                    )
+
+        self.thread = threading.Thread(target=loop, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join()

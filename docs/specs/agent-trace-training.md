@@ -1,0 +1,67 @@
+# Local agent calls to scheduled draft training
+
+A workspace operator can register local session files or directories, enable
+a collector, pick a draft recipe and schedule, and inspect the resulting local
+checkpoint. This feature operates while the loopback workspace is running.
+The scheduler never uploads a session, executes a tool call, or deploys weights.
+
+| Requirement | Acceptance evidence |
+| --- | --- |
+| Pi, Hermes, Codex, Claude | Map each supported producer format to identified calls. Preserve context boundaries, tool messages and source quality. Fail explicitly for unsupported shapes. |
+| Langfuse and OpenTelemetry | Pull generation observations using environment credentials or accept authenticated OTLP/HTTP JSON. Store them locally before training. Reject metadata-only telemetry as training data. |
+| Replay | Separate the recorded response from its prompt. Measure token agreement where source tokens exist and label reconstructed histories. Never attach old tool results to newly sampled calls. |
+| Adaptation | Group partitions by session. Verify a real optimizer update, checkpoint reload and held-out behavior. Distinguish CPU fixture, production GPU training and live serving evidence. |
+| Recurrence | Persist the schedule across workspace restart. Use a single workspace job slot for timer and manual triggers. Repeated unchanged successful batches skip the trainer; failed batches remain retryable. |
+| Management | Use the browser to register/remove sources, save/disable the schedule, run a batch, and inspect status and output. Keep source contents and credentials out of public artifacts. |
+
+The existing workspace controls process execution. The trainer subprocess reads
+a frozen source registration list for each run and writes a private canonical
+dataset and training artifacts under the workspace state directory. The next
+scheduled run scans the sources again. A stopped server misses ticks; the next
+start runs one overdue batch after local execution has been enabled. Active
+jobs take precedence over a due batch. Removing the last source disables the
+schedule. Removing a source does not delete its input or old checkpoints.
+
+## Verification
+
+- [Actual Pi, Hermes, Codex and Claude clients](../reports/agent-trace-connections.md) produced native logs and HTTP captures through a loopback model fixture. The checks compare wire bodies and train on the captured calls.
+- [Self-hosted Langfuse](../reports/agent-trace-langfuse.md) verifies native ingestion, authenticated incremental sync, a scheduled optimizer update and unchanged checkpoint reuse.
+- [Three-arm replay](../benchmarks/agent-trace-evaluation.md) checks target parity, accepted prefixes and decode time on untouched sessions.
+- [Live lookup task and scheduled Qwen3-4B adaptation](../reports/agent-trace-live-evaluation.md) reports actual MPS updates, checkpoint reloads and task completion time. This is a local Transformers reference path. It does not certify a CUDA deployment, SGLang or vLLM serving, or a personal speedup.
+
+The daily job stores baseline and candidate exports for diagnosis. On the
+verified 4B setup a changed batch occupied about 2.3 GiB. Choose a state
+directory with room for future checkpoints. No automatic retention or
+deletion is enabled. Unchanged batches reuse the previous candidate after
+verifying its checkpoint digest. Source removal leaves old snapshots intact.
+
+### Selecting long text turns
+
+The full and daily heads recipes keep each completed invocation whose assistant
+response contains at least 64 visible text tokens (pinned Qwen tokenizer, without
+special tokens). The threshold excludes template overhead and reasoning. A mixed turn is excluded unless the Codex log records one assistant text event
+followed only by tool requests. In that case the selector keeps that text,
+omits the tool payload and trains it without a fabricated end-of-turn token.
+Later prompts retain the original complete turn. Earlier
+tool requests and results stay in later turns' prompts. A session may yield
+several examples and long responses can span several training windows. CPU and
+one-step smoke recipes retain all turns for protocol validation.
+
+In each production batch, `all-calls.jsonl` is the private import and `calls.jsonl`
+contains the selected examples used for training and held-out replay.
+`selection.json` counts selected, tool-call and short/empty turns before window
+limits. A batch needs eligible turns from independent train and validation
+sessions. It does not borrow held-out data if a partition is empty.
+
+A private acceptance run selected 32 examples from eight Codex sessions:
+nine complete text responses and 23 verified leading text messages. The session
+split was six for training, one for validation and one for testing. A scheduled
+Qwen3-4B job ran 16 optimizer steps on MPS, reloaded its exported weights,
+and reused the checkpoint on an unchanged repeat. This checks the data and
+training path; it does not establish that adaptation improves serving speed.
+To generate a separate dataset from an existing canonical snapshot, use a
+fresh output path and choose the minimum length in visible response tokens:
+
+```sh
+python -m draftfit.agent_traces.selection all-calls.jsonl long-text.jsonl --min-text-tokens 64
+```

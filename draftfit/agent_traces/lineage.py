@@ -1,0 +1,82 @@
+"""Assign Pi fork families together while retaining native IDs in the replay ledger."""
+
+import hashlib
+import json
+
+
+def resolve_pi_file(files, ref):
+    candidates = files.get(ref, set())
+    if len(candidates) != 1:
+        raise ValueError("cannot resolve Pi parent session in selected files")
+    return next(iter(candidates))
+
+
+def split_call_sessions(calls, previous, session_split, *, eligible_sessions=None):
+    """Partition a reiterable call snapshot with the trainer's stable split policy."""
+    active, parents, files, refs = set(), {}, {}, {}
+    for call in calls:
+        session = call["session_id"]
+        active.add(session)
+        if ref := call.get("session_file_ref"):
+            files.setdefault(ref, set()).add(session)
+        if ref := call.get("parent_session_ref"):
+            refs.setdefault(session, set()).add(ref)
+        if parent := call.get("parent_session_id"):
+            if parents.setdefault(session, parent) != parent:
+                raise ValueError("conflicting session parents")
+
+    for session, references in refs.items():
+        for ref in references:
+            parent = resolve_pi_file(files, ref)
+            if parents.setdefault(session, parent) != parent:
+                raise ValueError("conflicting session parents")
+
+    roots = {}
+    for session in parents:
+        path = set()
+        node = session
+        while node in parents and node not in roots:
+            if node in path:
+                raise ValueError("cyclic session lineage")
+            path.add(node)
+            node = parents[node]
+        roots.update(dict.fromkeys(path, roots.get(node, node)))
+
+    def root_of(session):
+        root = roots.get(session, session)
+        while root in roots and roots[root] != root:
+            root = roots[root]
+        roots[session] = root
+        return root
+
+    # A missing intermediate header can hide a link even when both ends of
+    # the fork are selected. Match copied entries without retaining their text.
+    if set(parents.values()) - active:
+        entries = {}
+        for call in calls:
+            if call.get("source") != "pi":
+                continue
+            copied = [call[k] for k in ("call_id", "messages", "response")]
+            key = hashlib.sha256(json.dumps(copied, sort_keys=True).encode()).digest()
+            session = call["session_id"]
+            left = root_of(entries.setdefault(key, session))
+            right = root_of(session)
+            if left != right:
+                roots[max(left, right)] = min(left, right)
+
+    prior = {
+        role: {root_of(s) for s in sessions}
+        for role, sessions in (previous or {}).items()
+    }
+    eligible = active if eligible_sessions is None else active & eligible_sessions
+    _, root_history = session_split({root_of(s) for s in eligible}, prior)
+    active_split, history = {}, {}
+    members = active | set(parents.values())
+    for role, assigned in root_history.items():
+        group = set(assigned)
+        selected = {s for s in members if root_of(s) in group}
+        active_split[role] = sorted(selected & eligible)
+        history[role] = sorted(
+            selected | set(assigned) | set((previous or {}).get(role, []))
+        )
+    return active_split, history

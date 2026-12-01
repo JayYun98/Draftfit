@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { TraceTraining } from "./TraceTraining";
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("preserves schedule edits when registering a source and sends only writable schedule fields", async () => {
+    const sources: { id: string; kind: string; path: string }[] = [];
+    const schedule = { id: "schedule", next_run_at: null, enabled: false, interval_minutes: 60, recipe: "" };
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/sources")) sources.push({ id: "1", ...JSON.parse(String(init?.body)) });
+        if (url.endsWith("/schedule")) Object.assign(schedule, JSON.parse(String(init?.body)));
+        if (url.endsWith("/sources/1")) sources.pop();
+        return Response.json({ schedule, sources, runs: [], next_run_at: null });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<TraceTraining allowExecution />);
+    fireEvent.change(await screen.findByLabelText("Training recipe"), { target: { value: "tiny-cpu" } });
+    fireEvent.change(screen.getByLabelText("Local trace path"), { target: { value: "./traces" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+    await screen.findByRole("button", { name: "Remove ./traces" });
+    fireEvent.click(screen.getByLabelText("Enable automatic runs"));
+    fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    await screen.findByText(/^Next run:/);
+    expect(fetcher.mock.calls.find(([url]) => url.endsWith("/schedule"))?.[1]).toMatchObject({
+        method: "PUT", body: JSON.stringify({ enabled: true, interval_minutes: 60, recipe: "tiny-cpu" }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove ./traces" }));
+    await screen.findByText(/No sources yet/);
+});
+
+it("shows the failed run and duplicate receipt while local execution is disabled", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ sources: [{ id: "1", kind: "pi", path: "data" }],
+        schedule: { enabled: false, interval_minutes: 60, recipe: "tiny" }, next_run_at: null,
+        runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5 },
+            { id: "r2", started_at: null, status: "failed", error: "Invalid training recipe" }] }));
+    render(<TraceTraining allowExecution={false} />);
+    const receipt = await screen.findByText(/Unchanged \(duplicate skipped\)/);
+    expect(receipt.textContent).toContain(new Date(1700000000000).toLocaleString());
+    fireEvent.click(receipt);
+    expect(screen.getByLabelText("Run output").textContent).toBe("previous");
+    expect(screen.getByText("Invalid training recipe")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("starts a manual run with the saved recipe and reads back its status", async () => {
+    let launched = false;
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/run")) {
+            expect(init?.method).toBe("POST");
+            launched = true;
+            return Response.json({ id: "r1" });
+        }
+        return Response.json({ sources: [{ id: "1", kind: "otel", path: "data" }],
+            schedule: { enabled: false, interval_minutes: 60, recipe: "tiny-cpu" }, next_run_at: null,
+            runs: launched ? [{ id: "r1", status: "queued", started_at: null }] : [] });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<TraceTraining allowExecution />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    await screen.findByText(/^queued/);
+    expect((screen.getByRole("button", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it.each([["otel", "DRAFTFIT_PRODUCER_TOKEN"], ["langfuse", "LANGFUSE_PUBLIC_KEY"]])(
+    "registers a managed %s connection without sending the local path", async (kind, variable) => {
+        const sources: object[] = [];
+        vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+            if (url.endsWith("/sources")) {
+                expect(JSON.parse(String(init?.body))).toEqual({ kind, managed: true });
+                sources.push({ id: "managed", kind, managed: true, path: "/work/spool" });
+            }
+            return Response.json({ sources, runs: [], schedule: { enabled: false, interval_minutes: 60, recipe: "" }, next_run_at: null });
+        });
+        render(<TraceTraining allowExecution />);
+        fireEvent.change(await screen.findByLabelText("Local trace path"), { target: { value: "old-path" } });
+        fireEvent.change(screen.getByLabelText("Source type"), { target: { value: kind } });
+        fireEvent.change(screen.getByLabelText("Connection"), { target: { value: "managed" } });
+        expect(screen.queryByLabelText("Local trace path")).toBeNull();
+        expect(screen.getByText(variable)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+        await screen.findByText("/work/spool");
+        expect(screen.getByText("Local spool path")).toBeTruthy();
+    }
+);
