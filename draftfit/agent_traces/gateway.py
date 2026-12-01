@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .collector import atomic_write, encode, private_dir
-from .sources import _otel, capture_attribute
+from .formats import capture_attribute, normalize_otlp
 
 ROUTES = {
     "pi": "/v1/chat/completions",
@@ -290,7 +290,7 @@ def persist(server, started, raw, request, prefix, response, reply, evidence):
             {"scopeSpans": [{"scope": {"name": "draftfit.gateway"}, "spans": [span]}]}
         ]
     }
-    require(next(_otel([(1, batch)]), None) is not None)
+    require(next(normalize_otlp(batch), None) is not None)
     data = encode(batch)
     dir_fd = os.open(server.directory, os.O_RDONLY)
     try:

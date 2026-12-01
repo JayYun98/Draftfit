@@ -278,6 +278,8 @@ class SourceTests(unittest.TestCase):
                 ]
             },
         )
+        self.assertEqual(list(read_calls("otlp", self.path)), [call])
+        self.assertEqual(call["source"], "otel")
         self.assertEqual(call["messages"], [msg("system", "rules"), msg("user", "q")])
         self.assertEqual(
             call["response"]["tool_calls"][0]["function"]["arguments"], {"q": "q"}
@@ -379,3 +381,91 @@ class SourceTests(unittest.TestCase):
                         )
                     ],
                 )
+
+    def test_transcript_preserves_blocks_without_assigning_trajectory_tokens(self):
+        image = {"type": "image_url", "image_url": {"url": "synthetic"}}
+        raw = dict(
+            session_id="session",
+            trace_id="trace",
+            original_input_ids=[123],
+            messages=[
+                msg("user", [image]),
+                msg(
+                    "assistant", "", function_call={"name": "lookup", "arguments": "{}"}
+                ),
+                msg("tool", "ok"),
+                msg("assistant", "answer", id="reply"),
+            ],
+        )
+        (call,) = self.read("transcript", raw)
+        self.assertEqual(
+            (call["session_id"], call["trace_id"], call["call_id"]),
+            ("session", "trace", "reply"),
+        )
+        self.assertEqual(call["messages"][0]["content"], [image])
+        self.assertEqual(
+            call["messages"][1]["tool_calls"],
+            [{"type": "function", "function": {"name": "lookup", "arguments": "{}"}}],
+        )
+        self.assertNotIn("original_input_ids", call)
+
+    def test_format_catalog_matches_discovery_and_dispatch(self):
+        from typing import get_args
+
+        from draftfit.agent_traces.sources import EXTENSIONS, SourceKind
+
+        lines = {".jsonl"}
+        docs = {".json", ".jsonl"}
+        self.assertEqual(
+            EXTENSIONS,
+            {
+                "codex": lines,
+                "claude": lines,
+                "pi": lines,
+                "transcript": docs,
+                "hermes": docs,
+                "langfuse": docs,
+                "otel": docs,
+            },
+        )
+        self.assertEqual(set(get_args(SourceKind)), set(EXTENSIONS))
+        for kind, extensions in EXTENSIONS.items():
+            for extension in extensions:
+                with self.subTest(kind=kind, extension=extension):
+                    path = self.path.with_suffix(extension)
+                    path.write_text("[]" if extension == ".json" else "")
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always", IncompleteCallWarning)
+                        self.assertEqual(list(read_calls(kind, path)), [])
+                    self.assertEqual(
+                        [w.category for w in caught], [IncompleteCallWarning]
+                    )
+
+    def test_snapshot_evidence_requires_leading_text_and_tool_request(self):
+        from draftfit.agent_traces.formats import leading_text_before_tool
+
+        row = dict(
+            source="codex",
+            provenance={"line": 1, "source": "codex", "leading_text_event": True},
+            response=msg(
+                "assistant",
+                "checking",
+                tool_calls=[
+                    {
+                        "type": "custom",
+                        "id": "c",
+                        "custom": {"name": "patch", "input": "diff"},
+                    }
+                ],
+            ),
+        )
+        self.assertTrue(leading_text_before_tool(json.loads(json.dumps(row))))
+        for change in (
+            {"source": "transcript"},
+            {"provenance": {}},
+            {"provenance": {"leading_text_event": 1}},
+            {"response": msg("assistant", "checking")},
+        ):
+            self.assertFalse(leading_text_before_tool({**row, **change}))
+        del row["provenance"]
+        self.assertFalse(leading_text_before_tool(row))
