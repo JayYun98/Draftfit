@@ -8,12 +8,13 @@ dynamic = ["version"]
 readme = "README.md"
 requires-python = ">=3.10"
 description = "Train and fine-tune speculative decoding drafts on your own data"
+keywords = ["speculative-decoding", "dspark", "dflash", "dflash2", "eagle3", "eagle4", "quantization"]
 authors = [{name = "JayYun98"}, {name = "SpecForge contributors (upstream engine)"}]
 maintainers = [{name = "JayYun98"}]
 urls = {Homepage = "https://github.com/JayYun98/Draftfit", Upstream = "https://github.com/sgl-project/SpecForge"}
 dependencies = [
     "torch==2.11.0",
-    "transformers==5.8.1",
+    "transformers==5.12.1",
     "datasets",
     "tqdm",
     "accelerate",
@@ -36,10 +37,17 @@ draftfit = "draftfit.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["draftfit*"]
-exclude = ["build*", "configs*", "dist*", "scripts*", "tests*"]
+exclude = ["build*", "configs*", "dist*", "scripts*", "tests*", "draftfit.research.tests", "draftfit.research.tests.*"]
 
 [project.optional-dependencies]
+quantization = ["bitsandbytes==0.50.2; sys_platform == 'linux'"]
 data = ["openai"]
+# Optional standalone CPU controller; not required by training.
+search = ["optuna==4.5.0"]
+web = [
+    "fastapi==0.143.0", "uvicorn==0.54.0", "python-multipart==0.0.32",
+    "python-dotenv==1.2.4", "pydantic==2.14.1", "pyyaml==6.0.3", "requests==2.34.2",
+]
 # Stock backend only. Custom capture images must preserve their own build.
 sglang = ["sglang==0.5.14; sys_platform == 'linux'"]
 dev = [
@@ -51,5 +59,15 @@ liger = ["liger-kernel"]
 [tool.setuptools.dynamic]
 version = {file = "version.txt"}
 
+[tool.setuptools.package-data]
+"draftfit.offline_capture" = ["PRISM_RUNTIME_LICENSE"]
+"draftfit.research" = [
+    "README.md", "NOTICE.md", "papers/README.md", "papers/*/README.md", "papers/*/NOTICE.md",
+    "papers/*/*LICENSE", "papers/*/*NOTICE", "experiments/*/README.md",
+]
+
 [tool.uv]
 required-version = ">=0.9.18"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

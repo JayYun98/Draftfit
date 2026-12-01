@@ -199,6 +199,16 @@ def build_model_bundle(cfg: Config, *, algorithm: AlgorithmRegistration) -> Mode
         cache_dir=cfg.model.cache_dir,
         trust_remote_code=cfg.model.trust_remote_code,
     )
+    from draftfit.modeling.target.quantization import target_quantization_identity
+
+    quantization = target_quantization_identity(
+        target_config, cfg.model.target_quantization
+    )
+    if quantization is not None:
+        # Deployment metadata only: never mark the floating draft as packed.
+        draft_config.draftfit_target_quantization = quantization
+    elif hasattr(draft_config, "draftfit_target_quantization"):
+        delattr(draft_config, "draftfit_target_quantization")
     text_config = target_text_config(target_config)
     target_hidden_size = int(text_config.hidden_size)
     target_vocab_size = resolve_target_vocab_size(target_config)
@@ -271,6 +281,9 @@ class _ConfiguredOptimizerFactory:
             max_grad_norm=t.max_grad_norm,
             warmup_ratio=t.warmup_ratio,
             lr_scheduler=t.lr_scheduler,
+            lr_decay_ratio=t.lr_decay_ratio,
+            min_lr_ratio=t.min_lr_ratio,
+            lr_decay_style=t.lr_decay_style,
             total_steps=self.total_steps,
             offload_master=t.optimizer_cpu_offload,
         )
@@ -295,8 +308,10 @@ def _logger(metrics, step):
 
 def _configured_logger(cfg: Config):
     """Create an external tracker only for a trainer-bearing run."""
+    from draftfit.training.tracking import JsonlMetricLogger
+
     if cfg.tracking.report_to == "none" or cfg.training.role == "producer":
-        return _logger
+        return JsonlMetricLogger(cfg.output_dir, _logger)
 
     from types import SimpleNamespace
 
@@ -314,8 +329,11 @@ def _configured_logger(cfg: Config):
         # runs. Keep the complete resolved config next to the metric stream;
         # tracker._public_config recursively redacts credentials before init.
         options["specforge_config"] = cfg.model_dump(mode="json")
-    return create_tracker_logger(
-        SimpleNamespace(**options), cfg.output_dir, console_logger=_logger
+    return JsonlMetricLogger(
+        cfg.output_dir,
+        create_tracker_logger(
+            SimpleNamespace(**options), cfg.output_dir, console_logger=_logger
+        ),
     )
 
 
@@ -586,6 +604,20 @@ def build_training_run(
             "resolved algorithm does not match training.strategy: "
             f"{algorithm.name!r} != {cfg.training.strategy!r}"
         )
+
+    if cfg.mode == "offline":
+        from draftfit.modeling.target.quantization import (
+            validate_quantized_feature_source,
+        )
+        from draftfit.modeling.target.target_utils import load_target_config
+
+        target_config = load_target_config(
+            cfg.model.target_model_path,
+            revision=cfg.model.target_revision,
+            cache_dir=cfg.model.cache_dir,
+            trust_remote_code=cfg.model.trust_remote_code,
+        )
+        validate_quantized_feature_source(cfg, target_config)
 
     t = cfg.training
     if t.role != "producer":

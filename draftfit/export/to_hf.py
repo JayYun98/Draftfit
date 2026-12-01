@@ -8,10 +8,15 @@
 #     http://www.apache.org/licenses/LICENSE-2.0
 """Export a DataFlow training checkpoint to an HF-format draft directory.
 
-The output loads back through ``AutoDraftModel.from_pretrained`` (e.g. to
-finetune from it). EAGLE-family embeddings may be absent by design — training
-reloads frozen embeddings from the target — while DFlash-family drafts do not
-own an embedding at all.
+The output loads back through ``AutoDraftModel.from_pretrained`` for further
+training. EAGLE-family exports include real embeddings from the checkpoint or
+an explicit target source. DFlash-family drafts do not own an embedding.
+
+EAGLE4 output uses Draftfit's internal ``midlayer.*`` tensor names. Official
+``layers.0.*`` input aliases are normalized, not preserved in the output. This
+HF reload format does not promise compatibility with the official EAGLE4
+serving runtime. That runtime requires a separate conversion to its official
+``layers.0.*`` names and validation in the intended engine.
 """
 
 from __future__ import annotations
@@ -35,6 +40,21 @@ from draftfit.export.checkpoint_io import (
 
 def _load_embedding_tensor(source: str, key: str) -> torch.Tensor:
     """Read one target embedding without materializing the target lm_head."""
+    from pathlib import Path
+
+    local = Path(source).expanduser()
+    packed = local.is_file() and local.suffix.lower() == ".gguf"
+    if local.is_dir() and (local / "config.json").is_file():
+        config = json.loads((local / "config.json").read_text(encoding="utf-8"))
+        packed = config.get("model_type") == "prism_hadamard_qwen35"
+    if packed:
+        if key != "model.embed_tokens.weight":
+            raise ValueError(
+                "quantized embedding export requires the canonical embedding key"
+            )
+        from draftfit.modeling.target.quantized_parts import export_embedding
+
+        return export_embedding(local)
     root = source if os.path.exists(source) else snapshot_download(repo_id=source)
     index_paths = glob.glob(os.path.join(root, "*.index.json"))
     if len(index_paths) > 1:
@@ -65,6 +85,46 @@ def _load_embedding_tensor(source: str, key: str) -> torch.Tensor:
     return state[key]
 
 
+def _add_dspark_sglang_config(output_dir: str) -> bool:
+    """Mirror DSpark runtime fields into the config namespace SGLang reads.
+
+    Draftfit keeps family-specific training settings under ``dflash_config``.
+    SGLang's DSpark loader reads Markov settings from ``dspark_config`` instead,
+    so an otherwise valid HF export would silently resolve ``markov_rank`` to 0.
+    """
+    config_path = os.path.join(output_dir, "config.json")
+    with open(config_path, encoding="utf-8") as handle:
+        config = json.load(handle)
+    method = config.get("dflash_config") or {}
+    if method.get("projector_type") != "dspark":
+        return False
+
+    dspark_config = config.get("dspark_config") or {}
+    if not isinstance(dspark_config, dict):
+        raise ValueError("exported dspark_config must be an object")
+    dspark_config = dict(dspark_config)
+    dspark_config["markov_rank"] = int(method.get("markov_rank", 0) or 0)
+    dspark_config["markov_head_type"] = str(
+        method.get("markov_head_type") or "vanilla"
+    ).lower()
+    # SGLang 0.5.19's DSpark model constructor parses the nested namespace
+    # above for validation, then builds the Markov head from these top-level
+    # attributes on the Transformers config. Keep both representations in
+    # sync so a valid rank is not reduced to the default zero at load time.
+    config["markov_rank"] = dspark_config["markov_rank"]
+    config["markov_head_type"] = dspark_config["markov_head_type"]
+    if method.get("mask_token_id") is not None:
+        dspark_config["mask_token_id"] = int(method["mask_token_id"])
+    config["dspark_config"] = dspark_config
+
+    temporary = config_path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, config_path)
+    return True
+
+
 def export_to_hf(
     checkpoint_path: str,
     draft_config_path: str,
@@ -82,8 +142,24 @@ def export_to_hf(
     (the target model path/dir — the embedding is deterministic from it) unless
     the checkpoint itself carries ``embed_tokens.weight``. A randomly
     initialized embedding would silently break serving, so its absence raises.
+
+    EAGLE4 exports retain all learned tensors, including both candidate factors,
+    under Draftfit's internal names. Accepting official input aliases does not
+    make this an official-runtime serving export; see the module contract.
     """
     state = resolve_training_state(checkpoint_path)
+    if state.get("strategy") == "eagle4":
+        normalized = {}
+        for key, value in state["draft_state_dict"].items():
+            destination = (
+                "midlayer." + key[len("layers.0.") :]
+                if key.startswith("layers.0.")
+                else key
+            )
+            if destination in normalized:
+                raise ValueError(f"conflicting EAGLE4 checkpoint key {destination}")
+            normalized[destination] = value
+        state = {**state, "draft_state_dict": normalized}
     model = materialize_draft(
         state, draft_config_path, vocab_mapping_path=vocab_mapping_path
     )
@@ -115,6 +191,7 @@ def export_to_hf(
     full_state.update(state["draft_state_dict"])  # trained keys win
     model.save_pretrained(output_dir, state_dict=full_state)
     apply_legacy_rope_scaling(output_dir)
+    _add_dspark_sglang_config(output_dir)
     return output_dir
 
 

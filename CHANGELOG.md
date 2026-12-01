@@ -3,7 +3,35 @@
 User-visible changes are recorded here. Package publication is a separate,
 explicitly approved operation; a Git version tag does not imply a PyPI release.
 
-## Unreleased
+## [0.3.0] — 2026-12-01
+
+- Train compatible DSpark, DFlash and DFlash2 drafts together and export each method separately.
+  The [unattended controller](docs/UNATTENDED_NATIVE.md) runs within user-defined phases and limits.
+- Browse [speculative decoding paper experiments](draftfit/research/papers/README.md) by task.
+  New examples include DICE token ranking and session lookup.
+- Serving and GPU evidence applies only to the recorded configurations.
+  Native vLLM BF16 feature parity failed; full DFlash2 serving correctness remains open.
+  See the [support matrix](docs/PUBLIC_SUPPORT.md) before selecting a runtime.
+
+- Add five opt-in research recipes: TableTune, D3D corrected KL, DForkTree scoring,
+  MFD prefix selection, and REAL loss. The research test suite runs separately
+  from the public CPU gate. See the [research guide](docs/research/README.md).
+- Add an opt-in [asynchronous capture queue](docs/specs/async-joint-capture.md) for joint training.
+  Synchronous capture remains the default. Retain the original [EAGLE4 follow-up receipt](docs/research/results/eagle4-minicpm-gpu-followup-20261030.json).
+
+- Preserve stable evaluation anchors, exclude committed anchors from DSpark tau
+  diagnostics and accept FP32 residual features in BF16 family drafts. Add
+  opt-in joint-only checkpoint storage and bounded local generation batch tuning
+  with CUDA OOM reduction and completed-row resume.
+
+- Support official EAGLE4 checkpoint aliases and restore nonpersistent rotary buffers after loading.
+  Preserve learned candidate factors, add native-logit feature ingestion and optional vLLM arithmetic,
+  and expose resumable warmup-stable-decay scheduling. Add CPU regression coverage and an EAGLE4 guide.
+
+- Train fresh drafts or adapt existing drafts from quantized-target features.
+  Add optional Transformers NF4/INT8 target loading, cache identity checks,
+  and quantization provenance. Draft weights remain floating point.
+  GPU execution, serving quality, and speed remain unverified.
 
 - Keep maintained data/capture/validation tools in `scripts/`, with a purpose
   index; archive the private Ling 1K campaign and unused shell gate helper.

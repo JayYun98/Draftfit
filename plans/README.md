@@ -1,8 +1,7 @@
 # Draftfit plans
 
-This is a roadmap, not a support matrix or a release commitment. Draftfit 0.2.0
-ships the existing main-branch training workflow. The experiments below are
-excluded from this release; see [current support](../docs/PUBLIC_SUPPORT.md).
+These experiments describe validation targets. See the [support matrix](../docs/PUBLIC_SUPPORT.md)
+for current capabilities and the [research index](../draftfit/research/README.md) for completed checks and remaining limits.
 
 ## Recent targets: DSpark and DFlash2
 

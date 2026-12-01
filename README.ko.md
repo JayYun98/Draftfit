@@ -4,9 +4,9 @@
 
 **내 모델, 내 작업, 내 데이터에 맞는 speculative decoding draft를 훈련하세요.**
 
-**DSpark · DFlash · DFlash2 · EAGLE3 · PEagle · Domino**
+**DSpark · DFlash · DFlash2 · EAGLE3 · EAGLE4 · PEagle · Domino**
 
-[빠른 시작](#빠른-시작) · [Draft 방법](#draft-방법) · [백엔드](#백엔드) · [예시 모델](#예시-모델) · [문서](docs/README.md)
+[빠른 시작](#빠른-시작) · [Draft 방법](#draft-방법) · [논문 실험](#논문-실험) · [백엔드](#백엔드) · [예시 모델](#예시-모델) · [문서](docs/README.md)
 
 Draftfit은 개인 개발자와 에이전트 개발자가 실제 작업에 맞는 작은 draft 모델을
 훈련하도록 돕습니다. 대화 데이터를 준비하고 타깃과 draft 방법을 선택하면,
@@ -14,9 +14,9 @@ Draftfit은 개인 개발자와 에이전트 개발자가 실제 작업에 맞�
 추론 서비스 팀과 연구자도 같은 과정으로 방법별 결과를 비교할 수 있습니다.
 
 타깃 모델은 고정합니다. Draft가 토큰을 제안하고, 타깃이 검증합니다.
-**내 작업에 맞춘, 나만의 draft.**
+새로운 speculative decoding 논문을 매일 검토하고, 선별한 아이디어는 [논문 실험](#논문-실험)으로 구현해 확인합니다.
 
-소스 릴리스 **0.2.0** · [변경 이력](CHANGELOG.md) · [향후 계획](plans/README.md)
+소스 버전 **0.3.0** · [변경 이력](CHANGELOG.md) · [향후 계획](plans/README.md)
 
 https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
 
@@ -62,8 +62,29 @@ draftfit train -c ./my-draft/train.json
 | DFlash | 지원 | 지원 | 호환 hidden feature와 mask token |
 | DFlash2 | 지원 | 지원 | 전체 vocabulary; convolution·selector 훈련 |
 | EAGLE3 | 지원 | 지원 | Draft 1개 layer; 온라인 훈련용 vocabulary mapping |
+| [EAGLE4](docs/EAGLE4.md) | 지원 | 경로 등록 | 공식 체크포인트로 전체 draft를 추가 학습합니다. GPU 검증은 저장된 feature를 사용했습니다. |
 | PEagle | 미지원 | 지원 | Flex attention과 방법별 feature layout |
 | Domino | 지원 | 지원 | 호환 draft 설정을 명시적으로 제공 |
+
+## 공식 EAGLE4 체크포인트 지원
+
+공식 EAGLE4 체크포인트의 구조와 candidate head를 보존한 전체 draft 추가 학습을 지원합니다.
+Native logits 입력, WSD 스케줄, export 및 검증 방법은 [EAGLE4 가이드](docs/EAGLE4.md)를 참고하세요.
+Draftfit은 독립적인 학습 통합 도구이며, 공식 개발사의 배포물을 의미하지 않습니다.
+
+## 공동 훈련과 무인 실행
+
+DSpark, DFlash, DFlash2는 호환되는 설정에서 백본과 타깃 feature를 공유하고, 훈련 후 방법별로 내보낼 수 있습니다.
+[공동 훈련 가이드](docs/JOINT_ONLINE.md)에서 설정을 확인하세요. [무인 실행](docs/UNATTENDED_NATIVE.md)에서는 사용할 훈련 단계와 실행 한도를 미리 지정합니다.
+
+## 논문 실험
+
+[Speculative decoding 논문 실험 전체 목록](draftfit/research/papers/README.md)에서 목적별로 방법을 찾아볼 수 있습니다.
+Osprey로 draft를 훈련하거나, SpecMem으로 이전 요청에서 토큰을 제안하거나, DForkTree로 후보 트리에 점수를 매기거나, TableTune으로 draft 길이를 고르는 실험이 있습니다.
+새 논문 실험은 `dev`에 반영될 때마다 이 목록에 추가합니다.
+
+[논문 선정 과정](docs/research/paper-intake.md)과 [실행 예제](examples/configs/research/README.md)를 공개합니다.
+[검증 기록](draftfit/research/README.md)에서 각 실험으로 확인한 내용과 아직 검증하지 않은 범위를 볼 수 있습니다.
 
 ## 백엔드
 
@@ -78,9 +99,8 @@ draftfit train -c ./my-draft/train.json
 | vLLM | Offline / online teacher | Native, 실험적 | Qwen3-0.6B FP32 parity와 훈련·재개·export; **BF16 parity 실패** |
 | TensorRT-LLM / TokenSpeed | Teacher | 미구현 | 이번 릴리스에 통합 없음 |
 
-Native HF/vLLM capture의 현재 범위는 단일 장치의 Llama/Qwen2/Qwen3 텍스트
-디코더입니다. Teacher 지원이 내보낸 draft의 serving 지원까지 뜻하지는 않습니다.
-DFlash2의 실제 serving은 아직 검증되지 않았습니다.
+Teacher 지원이 내보낸 draft의 serving 지원까지 뜻하지는 않습니다.
+DFlash2는 일부 서빙 검사를 통과했으며, 전체 서빙 경로의 정확성은 아직 검증 중입니다.
 [백엔드 요구사항과 방법별 제약 →](docs/PUBLIC_SUPPORT.md)
 
 ## 예시 모델

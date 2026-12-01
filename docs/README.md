@@ -1,23 +1,36 @@
 # Draftfit documentation
 
-**Your workload. Your draft.**
-
 The maintained entry points are [environment setup](ENVIRONMENT.md),
 [public workflow](PUBLIC_WORKFLOW.md) and [support boundaries](PUBLIC_SUPPORT.md).
 Preserve upstream credits when editing inherited material; see
 [source attribution](SOURCE_ATTRIBUTION.md).
 
-## Read the guides
+## Platform guides
 
 | Task | Guide |
 | --- | --- |
 | Install and migrate | [uv environments](ENVIRONMENT.md) |
 | Prepare, train, fine-tune, resume, export | [Workflow](PUBLIC_WORKFLOW.md) |
 | Choose a method/model combination | [Support matrix](PUBLIC_SUPPORT.md) · [Validation evidence](MODEL_VALIDATION.md) |
+| Adapt an official EAGLE4 checkpoint | [EAGLE4 training and evaluation](EAGLE4.md) |
 | Add your target | [Configuration and adapters](TARGET_EXTENSION.md) |
 | Select a backend environment | [Runtime profiles](RUNTIME_PROFILES.md) · [Model environments](MODEL_ENVIRONMENTS.md) |
 | Measure inference performance | [Workload evaluation](PERFORMANCE_GATE.md) |
+| Train compatible families together | [Family modes](DFLASH_FAMILY.md) · [Joint online setup](JOINT_ONLINE.md) |
+| Understand shared capture and milestone verification | [Feature queue](SHARED_TARGET_FEATURE_QUEUE.md) |
+| Run bounded automatic training | [Unattended controller](UNATTENDED_NATIVE.md) · [External campaigns](FAMILY_CAMPAIGN.md) |
+| Choose an initial batch and estimate time/cost | [Measured calibration](CALIBRATION.md) |
+| Screen options within one fixed validation objective | [Optional TPE controller](TRAINING_SEARCH.md) |
+| Use a local quantized target or MLX feature preparation | [Quantized capture](specs/quantized-capture.md) |
+| Inspect and launch from a local browser | [Optional web workspace](WEB_WORKSPACE.md) |
+| Inspect metrics and preserve exports | [Monitoring](JOINT_MONITORING.md) · [HF publication](HF_PUBLICATION.md) |
 | Contribute and validate | [Release checks](PUBLIC_RELEASE.md) · [Source tools](../tests/VALIDATION.md) |
+
+## Research guides
+
+Use the [research index](research/README.md#find-an-experiment) for paper implementations and [experimental platform features](research/experimental-platform.md) for opt-in backends and their limits.
+ALR/IRA, Osprey, CAST, and Redline have a [separate method guide](specs/research-methods.md).
+Research implementations are not production backends.
 
 ## Documentation languages
 

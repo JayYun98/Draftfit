@@ -33,13 +33,16 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, avoids a hard torch depende
 SCHEMA_VERSION = 1
 
 RunMode = Literal["online", "offline"]
-DraftStrategyName = Literal["eagle3", "dflash", "dflash2", "domino", "dspark", "peagle"]
+DraftStrategyName = Literal[
+    "eagle3", "eagle4", "dflash", "dflash2", "domino", "dspark", "peagle"
+]
 # Tagged union for the EAGLE3 target feature. The *strategy* owns the
 # projection so the trainer core stays branch-free:
 #   - pruned_logits: rollout applied the t2d vocab map; stored (seq, draft_vocab)
 #   - logits:        full (seq, target_vocab); parity/debug only
 #   - hidden_state:  target last hidden state; strategy re-runs lm_head + t2d
-TargetRepr = Literal["logits", "pruned_logits", "hidden_state"]
+#   - native_logits: original-position suffix; native_logit_start names its start
+TargetRepr = Literal["logits", "pruned_logits", "hidden_state", "native_logits"]
 
 
 @dataclass(frozen=True)
