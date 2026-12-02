@@ -32,6 +32,7 @@ Rotary positions restart at each document. Padding has no supervised outputs.
 At each of three steps, the test compares valid logits, teacher-feature gradients and model parameter gradients
 with four separate CPU document runs. The oracle uses explicit token replacements and the backbone's native causal mask.
 FP32 tolerances are atol 1e-5 and rtol 1e-4. Changing the final valid teacher feature must leave earlier logits exactly unchanged.
+This check passed on CPU and an RTX 3080 (Torch 2.11.0+cu128, Transformers 5.12.1, eager execution).
 
 **Next experiment:** pair the draft with real target features and next-token labels. Check that every mixed source predicts
 the same token as its destination. Then compare held-out acceptance by position against unchanged EAGLE3 training.
