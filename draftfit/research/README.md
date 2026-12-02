@@ -1,6 +1,6 @@
 # Draftfit research
 
-Choose an experiment below. Each linked guide names the implementation, how to select it, and its tests or recorded results. The verification column describes **what was exercised**; the last column states what that evidence does not establish. Historical model and hardware results apply to the revisions and workloads in their reports.
+Choose an experiment below. Each guide reports what was tested. Blocked investigations list the checks needed before implementation. The verification column describes **what was exercised**; the last column states what that evidence does not establish. Historical model and hardware results apply to the revisions and workloads in their reports.
 
 Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -m draftfit.research.tests.cpu`. For a runnable example, pick a [recipe](../../examples/configs/research/README.md) and run `python -m draftfit.research -c <recipe.yaml> --plan`. Platform experiments use the commands in their own guides.
 
@@ -19,6 +19,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
 | [NgramRL](papers/ngramrl/README.md) | Memory tests and an A100 reference run found fewer target calls on repeated text. | Cold and changed inputs did not show the same benefit. |
+| [Olifant](papers/olifant/README.md) | On CPU, the author’s window builder retained 2 of 4 targets; adding a trailing piece to each block retained all 4. | Blocked: TiMBL was unavailable locally. Server predictions and greedy verification remain untested. |
 | [Osprey](papers/osprey/README.md) | Tests cover conversion, tokenizer alignment and training fixtures. | No general model-quality or serving result. |
 | [Query layouts](papers/query_layout/README.md) | CPU/CUDA tensor attention comparisons passed. | Native GGML execution is unverified. |
 | [REAL loss](papers/real/README.md) | CPU/CUDA loss and gradients checked; one 100-step comparison favored REAL at the endpoint. | One seed does not establish quality or acceptance gains. |
