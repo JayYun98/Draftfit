@@ -18,10 +18,25 @@ The tests compare outputs and input gradients against explicit token replacement
 A tiny causal decoder exposes the circular-shift failure when its final input changes.
 The candidate must preserve the earlier readouts exactly.
 
-**Next experiment:** run three cache-free steps on a tiny EAGLE3 draft model.
-Compare logits and gradients from packed and padded batches against separately evaluated documents at each step.
-Require FP32 agreement (atol 1e-5, rtol 1e-4) and unchanged earlier logits under suffix perturbation.
-Then check CUDA parity and compare held-out acceptance with unchanged training. Trainer integration, CUDA and acceptance remain unverified.
+## Three-step draft alignment
+
+Run the opt-in experiment with a tiny random Draftfit EAGLE3 backbone and supplied teacher features:
+
+    python -m unittest -v draftfit.research.tests.test_hsm_recurrence
+    DRAFTFIT_HSM_CUDA=1 python -m unittest -v draftfit.research.tests.test_hsm_recurrence
+
+Each replacement uses the previous step at the preceding token. Each attention call starts without a cache.
+For a packed row, the mask admits only earlier tokens and the current token in the same contiguous document.
+Rotary positions restart at each document. Padding has no supervised outputs.
+
+At each of three steps, the test compares valid logits, teacher-feature gradients and model parameter gradients
+with four separate CPU document runs. The oracle uses explicit token replacements and the backbone's native causal mask.
+FP32 tolerances are atol 1e-5 and rtol 1e-4. Changing the final valid teacher feature must leave earlier logits exactly unchanged.
+
+**Next experiment:** pair the draft with real target features and next-token labels. Check that every mixed source predicts
+the same token as its destination. Then compare held-out acceptance by position against unchanged EAGLE3 training.
+The fixture exercises the actual draft backbone, not the training loop, target capture or verifier.
+It establishes neither acceptance nor throughput.
 
 ## Sources
 

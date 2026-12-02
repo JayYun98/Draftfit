@@ -6,7 +6,7 @@ See the [verification index](../README.md) for results and remaining limits.
 
 | Task | Methods |
 | --- | --- |
-| Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [Osprey](osprey/README.md) |
+| Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [hidden state mixing](hidden_state_mixing/README.md), [Osprey](osprey/README.md) |
 | Propose tokens from verified history | [NgramRL](ngramrl/README.md), [SpecMem](specmem/README.md), [session lookup](session_lookup/README.md) |
 | Generate and filter draft trees | [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |

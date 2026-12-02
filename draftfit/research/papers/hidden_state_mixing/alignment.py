@@ -25,3 +25,21 @@ def mix_previous_step(teacher, draft, documents, replace):
     )
     tail = torch.where(use.unsqueeze(-1), draft[:, :-1], teacher[:, 1:])
     return torch.cat((teacher[:, :1], tail), dim=1)
+
+
+def document_attention(documents):
+    """Build the SDPA visibility mask and local rotary positions for packed rows."""
+    if documents.ndim != 2 or documents.dtype not in (torch.int32, torch.int64):
+        raise ValueError("expected a two-dimensional tensor of integer document IDs")
+    cols = torch.arange(documents.size(1), device=documents.device).expand_as(documents)
+    starts = torch.ones_like(documents, dtype=torch.bool)
+    starts[:, 1:] = documents[:, 1:] != documents[:, :-1]
+    first = torch.where(starts, cols, 0).cummax(dim=1).values
+    # A label may recur in disjoint spans. Compare span starts, not labels.
+    visible = (first[:, :, None] == first[:, None, :]) & (
+        cols[:, :, None] >= cols[:, None, :]
+    )
+    valid = documents >= 0
+    return (visible & valid[:, :, None] & valid[:, None, :])[:, None], (
+        cols - first
+    ).masked_fill(~valid, 0)
