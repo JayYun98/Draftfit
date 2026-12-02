@@ -67,7 +67,7 @@ This run did not exercise a published base, target model or GPU; it gives no acc
 ## Sources and redistribution
 
 The [source license](https://github.com/antalvdb/olifant-speculative/blob/6d7d17fe37bbfca6e4f0c1e2ca6f8f4c0d853ab8/LICENSE) is Apache-2.0.
-The [author model repository](https://huggingface.co/antalvdb/olifant-speculative-ibases/tree/17fe65882f5149b8be73bb2cdc3a943ce6ff0a06) lists four binary instance bases and declares Apache-2.0.
+The [author model repository](https://huggingface.co/antalvdb/olifant-speculative-ibases/tree/17fe65882f5149b8be73bb2cdc3a943ce6ff0a06) lists four instance bases and declares Apache-2.0.
 Its EurLex config selects `mistralai/Mistral-7B-v0.1`, a four-piece window, `a1` and no class distributions.
 The generation adapter uses a separate timblserver process, greedy decoding and batch size one.
 [TiMBL](https://github.com/LanguageMachines/timbl/tree/a6883c3a5c468f0a353e4a796097734a5596a130) and [timblserver](https://github.com/LanguageMachines/timblserver/tree/7c1dfd3173acd2141a782a2c2b63b92cc49bb8ef) declare GPL-3.0.
