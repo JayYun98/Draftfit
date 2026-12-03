@@ -1,6 +1,6 @@
 # D-REAL: checking the gradient on draft-sampled prefixes
 
-**Blocked investigation.** Draftfit has no D-REAL training recipe. The CPU checks below validate the sampling equation on small trees. Draftfit has yet to demonstrate that a captured draft rollout and its teacher scores can be replayed at the same parameter snapshot.
+**Blocked investigation.** Draftfit has no D-REAL training recipe. Two CPU checks cover the gradient on enumerated trees and one draft-sampled block from a small language model. The second check uses an independent harness; replay through Draftfit capture and training remains open.
 
 [Find papers by task](../README.md) · [Verification index](../../README.md)
 
@@ -25,7 +25,7 @@ We enumerated the path expectations and differentiated each normalized loss, `1 
 | D-REAL, draft paths, live denominator | 2.22e-16 | 0.03575 |
 | REAL component, deliberately given draft paths | 0.118782 | 0.03350 |
 
-The first two rows passed the 1e-12 tolerance. Both negative controls exceeded the 1e-4 gradient-error threshold. A November 23 CUDA check also covered synthetic algebra only. This investigation ran no GPU, model update, quality evaluation or serving benchmark.
+The first two rows passed the 1e-12 tolerance. Both negative controls exceeded the 1e-4 gradient-error threshold. A November 23 CUDA check also covered synthetic algebra only. The tree comparison did not train a model or measure quality or serving speed.
 
 ## Reproduce the gradient counterexample
 
@@ -76,11 +76,20 @@ PY
 
 The exact count, frozen replay and live replay all give 1.17 tokens. Their root-logit slopes are −0.357, −0.357 and −0.288, respectively. Checking only the count would miss the live denominator error.
 
-## What would unblock a model experiment?
+## Replay a real draft block
 
-Capture one block from a frozen draft and retain its snapshot ID, sampling settings, prefix token IDs, sampled log probabilities and proposal mask. Include a path that diverges from the reference completion. Score the teacher on that actual prefix after divergence.
+The [runnable CPU example](model-replay.md) uses a four-layer draft cut from SmolLM2-135M and the full model as teacher. It saves four sampled IDs and their log probabilities, then reloads the same draft weights. The first proposal differs from the teacher's greedy token.
 
-Before any optimizer step, replay the block from the same draft snapshot. Compare stored and replayed token log probabilities and compare teacher rows with direct conditional scoring. Exclude the anchor, padding, positions after EOS and the verifier's bonus token. Set tolerances for the chosen precision before comparing. Reject a mismatched snapshot or prefix. Only a passing replay would justify testing one update against the frozen-denominator gradient; acceptance and throughput would still need separate measurements.
+| Check | Observed maximum absolute difference |
+| --- | ---: |
+| Stored vs. replayed draft log probability | 4.77e-6 |
+| Batched vs. serial teacher log probability on the sampled path | 3.62e-5 |
+| Teacher row on the **wrong** prefix vs. the sampled prefix immediately after divergence | 14.22 |
+| Final normalization weight gradient vs. a separate product-rule calculation | 0 in FP32 |
+
+One SGD update changed a normalization weight by up to 7.58e-5. Replay rejected the updated snapshot and a changed anchor. This is a consistency check on one block. It does not estimate expected acceptance or compare training methods.
+
+**Next gate:** repeat the stored-vs-replayed checks in a Draftfit capture/trainer round trip with unequal block lengths. Require agreement on sampled-prefix teacher rows, sampled-token log probabilities and proposal masks. Cover EOS, padding and a verifier bonus before measuring held-out acceptance. The example has no native capture, GPU training or serving path.
 
 ## Source and license
 
