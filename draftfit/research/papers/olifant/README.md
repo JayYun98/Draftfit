@@ -1,7 +1,6 @@
-# Olifant: which tokens reach the training set?
+# Olifant: from corpus windows to greedy verification
 
-**Status: blocked.** The author’s four-token window builder drops the last piece of each input block in the fixture below.
-A one-piece document therefore contributes no training target. Account for this behavior before using a tiny corpus to compare proposers.
+**Status: blocked for adoption.** Two fixture trees gave identical file and server predictions on Linux. With a third, deliberately constructed tree, the author's verification loop reproduced target-only greedy output in three boundary cases. The published instance bases and the author's loader and socket client still need a joint test.
 
 In [Antal van den Bosch’s paper](https://arxiv.org/abs/2611.16714v1), an IGTree orders the four context positions by information gain.
 It predicts the majority label at the deepest matching node. Each predicted piece becomes part of the next query.
@@ -44,27 +43,63 @@ for name, pieces, observed in [
 PY
 ```
 
-## Next CPU check and exit criterion
+## Linux: do the file and server classifiers agree?
 
-With the generated files still present, run the following command in a CPU environment with TiMBL installed:
+The December 3 CPU run used Debian arm64 packages `timbl 6.5-3` and `timblserver 1.14-3`. It trained two new IGTree bases with `-a1`. Both write-only training commands returned 1 but produced nonempty bases. Both batch reloads exited 0. A diagnostic socket client queried the same saved bases through a real timblserver.
+
+Each base received six fixed contexts and three feedback queries. The last three windows depend on the preceding prediction, so they can differ between bases.
+
+| Training rows | Labels in query order | File vs. server |
+| --- | --- | --- |
+| Four marked rows from the window check | A C D A A D A A A | 9/9 identical |
+| Control: four copies each of four rows mapping contexts to A, B, C, D | A C D A B D A B C | 9/9 identical |
+
+For example, the all-padding tie in the marked base returned `A`; the unseen `X X X X` also returned `A`. After `B`, feeding back the predicted `C` gave `D`. The harness stopped each test server and checked that its port no longer accepted connections.
+
+To reproduce the marked pair, use a fresh scratch directory containing the `marked.l4r0` produced above. Use the Linux package versions given above:
 
 ```sh
-python -B -c 'from pathlib import Path as P; from train_olifant import train_timbl; train_timbl(P("marked.l4r0"), P("model"), "a1")'
+set -e
+rc=0
+timbl -f marked.l4r0 -a1 -I marked.ibase || rc=$?
+test "$rc" -eq 0 || test "$rc" -eq 1
+test -s marked.ibase
+printf '%s\n' '_ _ _ B ?' '_ _ B C ?' > pair.test
+timbl -a1 -i marked.ibase -t pair.test -o pair.pred
+awk '{print $NF}' pair.pred   # C, then D
 ```
 
-**Actual on this host:** the command exited 1 because `timbl` was absent from PATH. It wrote no instance base.
-An earlier Linux TiMBL 6.5 file-based check classified a different 16-row fixture; it did not exercise the server adapter.
+For the server half, start `timblserver -a1 -i marked.ibase -S 39917 --daemonize=no` in a separate terminal with that port free. Read the greeting, then send these lines to the same connection. Stop the foreground server after the check.
 
-**Exit criterion:** record the TiMBL and timblserver versions, reload the new base, and compare file and server predictions for the same rows.
-After `B`, both paths must return `C`, then `D` when fed back. The all-padding context has a tie between `A` and `B`: record the chosen label and require both paths to agree.
-Also compare an unseen branch using the same pinned token-to-ID mapping. An instance base on disk alone does not pass this check.
+```text
+request: c _ _ _ B ?     response label: CATEGORY {C}
+request: c _ _ B C ?     response label: CATEGORY {D}
+```
 
-Keep adoption blocked until the intended tokenizer yields the same draft IDs as the author adapter.
-Then compare verified output with target-only greedy decoding, including EOS and rollback after a rejected draft.
-Check startup failure, timeout and cleanup of the socket and child process.
-This run did not exercise a published base, target model or GPU; it gives no acceptance, throughput or energy measurement.
+## Greedy verification: rejection, token limit and EOS
+
+The target and tokenizer were [SmolLM2-135M at 93efa2f](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2). The prompt was `The capital of France is`. The fixture builder took eight target-only greedy tokens and wrote one four-piece context per token. It replaced the second label with `Z`, repeated the eight rows three times, and trained a new IGTree. The first two rows show the forced mismatch:
+
+```text
+Ġcapital Ġof ĠFrance Ġis Ġthe
+Ġof ĠFrance Ġis Ġthe Z
+```
+
+The pinned [author adapter](https://huggingface.co/antalvdb/olifant-speculative-ibases/blob/17fe65882f5149b8be73bb2cdc3a943ce6ff0a06/custom_generate/generate.py) supplied `draft_ids` and `generate`. The harness substituted a prebuilt drafter for `load_drafter` and a diagnostic client for the author's wire transport. That client used the real Linux timblserver. All three cases used `num_draft_tokens=3`, `do_sample=False`, and compared the full output IDs with the target's own `generate` at the same limit and EOS.
+
+| Token limit | EOS ID | Target-only and verified continuation IDs | Accepted / proposed |
+| ---: | ---: | --- | ---: |
+| 8 | 0 | 260, 2240, 282, 7042, 30, 657, 314, 260 | 6 / 8 |
+| 1 | 0 | 260 | 1 / 1 |
+| 8 | 260 (first generated token) | 260 | 1 / 3 |
+
+The observer recorded two `DynamicCache.crop(-2)` calls across the three cases and forwarded both to the original method. These counts describe a fixture derived from the target's answer. They do not estimate acceptance on other prompts, throughput or energy use.
+
+**Next check:** load a pinned published base with its configured tokenizer through the unmodified author loader and transport. Compare its draft IDs with direct classifications on the same windows. Repeat the greedy boundary cases and check startup failure, timeout and cleanup through that transport. No published base or GPU was exercised here.
 
 ## Sources and redistribution
+
+The [upstream comparison](https://github.com/antalvdb/olifant-speculative/compare/6d7d17fe37bbfca6e4f0c1e2ca6f8f4c0d853ab8...8ff4e94613197b259bdb5576f1b7a441c731e04c) includes new native and benchmark code. The window script at both revisions has the SHA-256 shown above. The diagnostics did not exercise the new native path.
 
 The [source license](https://github.com/antalvdb/olifant-speculative/blob/6d7d17fe37bbfca6e4f0c1e2ca6f8f4c0d853ab8/LICENSE) is Apache-2.0.
 The [author model repository](https://huggingface.co/antalvdb/olifant-speculative-ibases/tree/17fe65882f5149b8be73bb2cdc3a943ce6ff0a06) lists four instance bases and declares Apache-2.0.
