@@ -50,6 +50,10 @@ Each raw row must contain an `id` and a `conversations` list whose messages use
 ShareGPT's `from` and `value` keys. Custom paths are intentionally limited to
 the `sharegpt` preset.
 
+For event quotas, grouped splits, and exact tokenizer IDs, use the source checkout
+[dataset recipes](../../scripts/datasets/README.md). The existing presets below
+continue to sample conversation rows.
+
 ### Fixed-size dataset mixtures
 
 From the repository root with the [CPU environment](../ENVIRONMENT.md) active,
