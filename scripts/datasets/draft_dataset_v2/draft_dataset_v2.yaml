@@ -1,0 +1,88 @@
+version: 2
+seed: 42
+train_events: {pilot: 20000, main: 100000}
+group_split_percent: {train: 90, validation: 5, test: 5}
+evaluation_per_domain: {validation: 80, test: 200}
+max_events_per_group: 4
+length_buckets: {le_2k: 2048, 2k_4k: 4096, 4k_8k: 8192, 8k_12k: 12288}
+domain_length_percent:
+  general: [12, 6, 2, 0]
+  code_repo: [12, 9, 6, 3]
+  math_science: [6, 5, 3, 1]
+  tool_agent: [8, 6, 4, 2]
+  document: [2, 4, 5, 4]
+long_prefix:
+  domains: [tool_agent, document]
+  min_prefix_tokens: 4096
+  min_percent_of_events_over_4096: 50
+longmit_extra_characters: [0, 4500, 13500, 24000]
+
+pools:
+  perfectblend:
+    repo: tepirale/open-perfectblend-deduplicate-mlabonne
+    revision: 30c4dfacf24bb69657b5b04986a87cc0cc69fbb0
+    license: apache-2.0
+    config: default
+    split: train
+    parquet_shards: 4
+    columns: [conversations, source]
+    domain_percent: {general: 20, code_repo: 5, math_science: 5}
+  opencode:
+    repo: nvidia/OpenCodeInstruct
+    revision: 8f3ba5bafe4d6e8db46082cf7ae6741bc370604d
+    license: cc-by-4.0
+    config: train
+    split: train
+    parquet_shards: 50
+    columns: [id, input]
+    domain_percent: {code_repo: 15}
+  nemotron_interactive:
+    repo: nvidia/Nemotron-Agentic-v1
+    revision: 650d590978ca35c8f1ecea2faf136e5fac421b62
+    license: cc-by-4.0
+    config: default
+    split: interactive_agent
+    jsonl: data/interactive_agent.jsonl
+    domain_percent: {tool_agent: 10}
+  nemotron_tool:
+    repo: nvidia/Nemotron-Agentic-v1
+    revision: 650d590978ca35c8f1ecea2faf136e5fac421b62
+    license: cc-by-4.0
+    config: default
+    split: tool_calling
+    jsonl: data/tool_calling.jsonl
+    domain_percent: {tool_agent: 10}
+  swe_smith:
+    repo: SWE-bench/SWE-smith-trajectories
+    revision: 08e109b4a59eaeebf80e4675cd125d42e7ac99a4
+    license: mit
+    config: default
+    split: tool
+    parquet_shards: 8
+    columns: [messages, instance_id, traj_id]
+    domain_percent: {code_repo: 10}
+  openthoughts:
+    repo: open-thoughts/OpenThoughts3-1.2M
+    revision: 61bcf9d4eb38b30295efc2021227a63cc5bb34c8
+    license: apache-2.0
+    config: default
+    split: train
+    parquet_shards: 120
+    columns: [conversations, domain, source]
+    domain_percent: {math_science: 10}
+  longmit:
+    repo: donmaclean/LongMIT-128K
+    revision: 67f5102ad51ae943a032b65ad2eda156ea3016e2
+    license: apache-2.0
+    config: default
+    split: train
+    jsonl: train.jsonl
+    domain_percent: {document: 10}
+  longcite:
+    repo: zai-org/LongCite-45k
+    revision: b776b01faf6e132a3d9cc373de1b46cd6630d772
+    license: apache-2.0
+    config: default
+    split: train
+    jsonl: long.jsonl
+    domain_percent: {document: 5}
