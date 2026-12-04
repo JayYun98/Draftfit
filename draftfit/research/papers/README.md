@@ -14,6 +14,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Compare target and proposal distributions | [D3D corrected KL](d3d/README.md), [REAL loss](real/README.md) |
 | Rank speculative candidates or prefixes | [DICE token ranking](dice/README.md), [DForkTree scoring](dforktree/README.md), [MFD prefix selection](mfd/README.md) |
 | Choose a draft length from cost and acceptance profiles | [TableTune](tabletune/README.md) |
+| Audit a pre-silicon decode projection | [Exstill replay and measurement limits](exstill/README.md) |
 | Select configurations from observed costs and correctness | [Redline](redline/README.md) |
 | Measure attempted proposals and compare reference timings | [Acceptance position](acceptance_position/README.md), [paired timing](apple_silicon_measurement/README.md) |
 
