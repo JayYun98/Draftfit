@@ -1,6 +1,6 @@
 # Olifant: from corpus windows to greedy verification
 
-**Status: blocked for adoption.** Two fixture trees gave identical file and server predictions on Linux. With a third, deliberately constructed tree, the author's verification loop reproduced target-only greedy output in three boundary cases. The published instance bases and the author's loader and socket client still need a joint test.
+**CPU investigation verified for the published EurLex base.** On Linux, the author’s loader and socket client returned the same draft IDs as the TiMBL file classifier on 24 distinct windows. The greedy boundary tests below use a small constructed verifier. Draftfit has no Olifant serving adapter or measured deployment speedup.
 
 In [Antal van den Bosch’s paper](https://arxiv.org/abs/2611.16714v1), an IGTree orders the four context positions by information gain.
 It predicts the majority label at the deepest matching node. Each predicted piece becomes part of the next query.
@@ -95,7 +95,59 @@ The pinned [author adapter](https://huggingface.co/antalvdb/olifant-speculative-
 
 The observer recorded two `DynamicCache.crop(-2)` calls across the three cases and forwarded both to the original method. These counts describe a fixture derived from the target's answer. They do not estimate acceptance on other prompts, throughput or energy use.
 
-**Next check:** load a pinned published base with its configured tokenizer through the unmodified author loader and transport. Compare its draft IDs with direct classifications on the same windows. Repeat the greedy boundary cases and check startup failure, timeout and cleanup through that transport. No published base or GPU was exercised here.
+## Published EurLex base: loader, transport and tokenizer
+
+The published [EurLex base and loader](https://huggingface.co/antalvdb/olifant-speculative-ibases/tree/17fe65882f5149b8be73bb2cdc3a943ce6ff0a06) specify four context pieces and IGTree algorithm `a1`. We used the [configured Mistral tokenizer](https://huggingface.co/mistralai/Mistral-7B-v0.1/tree/27d67f1b5f57dc0953326b2601d68371d40ea8da). The base has 144,494,675 bytes and SHA-256 `0c0343d2644b59131956fe73ed2c446d2f178b8f1f87d7aa782fd1199b4c7b6f`. No upstream weights or instance base are included here.
+
+The CPU environment was Linux arm64, TiMBL 6.5-3, timblserver 1.14-3, PyTorch 2.11.0+cpu and Transformers 5.12.1. Both classification paths used the same local base. Only the server path used the author's loader and persistent socket client. The file classifier independently predicted a label for each recorded window.
+
+| Check | Observed result |
+| --- | --- |
+| Six prompts, four recursive proposals per prompt | All 24 window classifications matched token for token. The 24 windows were distinct and produced 21 different token IDs. |
+| Length cap 8, length cap 1, forced early EOS | Full output IDs matched ordinary greedy generation in all three cases. Two cache crops removed two rejected tokens each. |
+| Missing base; zero startup deadline with a valid base | Both reported startup failure. The corresponding child exited and its port stopped accepting connections. Closing the normal run also cleared the loader cache. |
+
+For the greedy checks we used a seeded, one-layer Mistral model with a 32-wide hidden state and the tokenizer's 32,000-entry vocabulary. We set its output head to favor the first proposal for `European Parliament and the Council`, forcing a match followed by a rejection. The long case emitted token 356 eight times. These constructed outputs test rollback, length and EOS; they cannot estimate acceptance, quality, speed or energy.
+
+### Reproduce the 24 comparisons
+
+Use an empty directory. From the two pinned revisions above, place the three EurLex files in `base/`, the tokenizer files and config in `tokenizer/`, and the audited `custom_generate/generate.py` in `adapter/`. Verify the base hash above and the adapter SHA-256 `f48084e6cd1014510e0b3dc8aaa36bb0f1753615ca27d17e80b1d585f83220a3`. With TiMBL and timblserver on PATH, run:
+
+```python
+import subprocess
+import sys
+from pathlib import Path
+from transformers import AutoTokenizer
+
+sys.path.insert(0, "adapter")
+import generate as author
+
+tok = AutoTokenizer.from_pretrained("tokenizer", local_files_only=True)
+drafter = author.load_drafter(str(Path("base").resolve()), None, tok)
+prompts = ["", "The", "European Parliament and the Council",
+           "This Regulation shall enter into force", "A kettle boils when", "a b c 123"]
+windows, proposed = [], []
+try:
+    for prompt in prompts:
+        prefix = tok.encode(prompt, add_special_tokens=False)
+        draft = drafter.draft_ids(prefix, 4)
+        assert len(draft) == 4
+        for j, token in enumerate(draft):
+            pieces = tok.convert_ids_to_tokens((prefix + draft[:j])[-4:])
+            windows.append(" ".join(["_"] * (4 - len(pieces)) + pieces))
+            proposed.append(token)
+finally:
+    author._close_all()
+
+Path("cases.test").write_text("".join(w + " ?\n" for w in windows))
+subprocess.run(["timbl", "-a1", "-i", "base/eurlex_train.tok.ibase",
+                "-t", "cases.test", "-o", "cases.pred"], check=True)
+labels = [row.split()[-1] for row in Path("cases.pred").read_text().splitlines()]
+assert tok.convert_tokens_to_ids(labels) == proposed
+assert (len(set(windows)), len(set(proposed))) == (24, 21)
+```
+
+**Before considering a serving adapter:** compare identical prompts on the real target with and without the drafter, including cache rollback. Record accepted tokens and latency separately on held-out inputs. The other published bases and the native backend remain untested here.
 
 ## Sources and redistribution
 

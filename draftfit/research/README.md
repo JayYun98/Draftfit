@@ -19,7 +19,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
 | [NgramRL](papers/ngramrl/README.md) | Memory tests and an A100 reference run found fewer target calls on repeated text. | Cold and changed inputs did not show the same benefit. |
-| [Olifant](papers/olifant/README.md) | Linux batch and server labels matched on 18/18 fixture queries. Three constructed SmolLM2 cases matched target-only greedy output, including EOS and cache rollback. | Blocked: published bases and the unmodified author loader and transport remain untested. No held-out acceptance or speed result. |
+| [Olifant](papers/olifant/README.md) | Published EurLex base: stock loader and file classifier matched on 24/24 distinct windows. Three constructed verifier cases matched target-only greedy output. | CPU investigation only. No Draftfit serving adapter, held-out acceptance or speed measurement. |
 | [Osprey](papers/osprey/README.md) | Tests cover conversion, tokenizer alignment and training fixtures. | No general model-quality or serving result. |
 | [Query layouts](papers/query_layout/README.md) | CPU/CUDA tensor attention comparisons passed. | Native GGML execution is unverified. |
 | [REAL loss](papers/real/README.md) | CPU/CUDA loss and gradients checked; one 100-step comparison favored REAL at the endpoint. | One seed does not establish quality or acceptance gains. |
