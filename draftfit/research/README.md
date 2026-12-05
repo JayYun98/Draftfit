@@ -25,6 +25,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [Redline](papers/redline/README.md) | CPU tests exercise selection from supplied measurements and recipe output. | Selection does not benchmark the chosen configuration. |
 | [RIFT](papers/rift/README.md) | The A100 reference run reduced active cache size but ran slower. | Peak allocation did not fall; no serving speed gain established. |
 | [Session lookup](papers/session_lookup/README.md) | CPU tests compare 9,180 small cases with an independent oracle; the installed recipe checks the proposal. | No target verifier, energy or throughput measurement. |
+| [SpecSearch](papers/specsearch/README.md) | Replayed eight static policies on 12 published MI300X workloads; 24 default SD values align across tables. | Rounded means do not recover the reported selector gap; no new GPU timings. |
 | [SpecMem](papers/specmem/README.md) | Memory isolation and reload tests; an A100 reference run reduced calls on a repeat case. | Lexical embeddings and a small workload limit the result. |
 | [TableTune](papers/tabletune/README.md) | CPU recipe checks table selection; recorded CUDA forward profiles exercised raw draft-length selection. | Predicted goodput is not measured serving throughput. |
 | [TreeWY](papers/treewy/README.md) | CPU/CUDA comparisons checked Gated DeltaNet state. | Full cache rollback and serving speed are unverified. |
