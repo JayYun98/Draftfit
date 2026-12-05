@@ -19,6 +19,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
 | [NgramRL](papers/ngramrl/README.md) | Memory tests and an A100 reference run found fewer target calls on repeated text. | Cold and changed inputs did not show the same benefit. |
+| [DNeo shared MoFA router](papers/dneo/README.md) | Author router with released logits matched a seven-tap CPU reference (maximum absolute error 3.29e-8). Excluded taps had zero effect. | Constructed features; no target, generation, speed result or Draftfit runtime. |
 | [Olifant](papers/olifant/README.md) | Published EurLex base: stock loader and file classifier matched on 24/24 distinct windows. Three constructed verifier cases matched target-only greedy output. | CPU investigation only. No Draftfit serving adapter, held-out acceptance or speed measurement. |
 | [Osprey](papers/osprey/README.md) | Tests cover conversion, tokenizer alignment and training fixtures. | No general model-quality or serving result. |
 | [Query layouts](papers/query_layout/README.md) | CPU/CUDA tensor attention comparisons passed. | Native GGML execution is unverified. |
