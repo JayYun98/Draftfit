@@ -37,7 +37,7 @@ python serve.py vllm --adapter /path/to/adapter.safetensors --base-dir /path/to/
 python smoke.py --passes 2
 ```
 
-Use `sglang` in place of `vllm` for the other port. Use `--passes 1` in both commands for the stock control. The smoke sends short and long text requests individually and concurrently and reports whether the responses match across request schedules. It establishes startup and generation only. A full CUDA check needs matched-precision logits and state comparisons against an independent recurrence reference.
+Use `sglang` in place of `vllm` to inspect the other port. Use `--passes 1` with the server and smoke commands for the stock control. The smoke sends short and long text requests individually and concurrently and reports whether the responses match across request schedules. It covers startup and text generation on those requests. A full CUDA check needs matched-precision logits and state comparisons against an independent recurrence reference.
 
 ### Run the CPU fixture
 
@@ -68,8 +68,22 @@ The live GB10 vLLM image also parsed the original config as 30 GDN and 10 QSA la
 
 ## December 5 CUDA attempt
 
-Vast.ai ran the pinned ARM64 vLLM image on an NVIDIA GB10 (`sm_121`, PyTorch 2.14.0+cu132). SSH, model source validation, adapter validation, and both config parses passed. The official FP8 snapshot downloaded and the T=2 server started initializing. The host closed the SSH connection before the API returned a result or the engine log could be collected. The cause of the disconnect was not verified. Stock T=1 and T=2 native text generation both remain unverified. No SGLang CUDA run was made.
+Vast.ai ran the pinned ARM64 vLLM image on an NVIDIA GB10 (`sm_121`, PyTorch 2.14.0+cu132). SSH, model source validation, adapter validation, and both config parses passed. The official FP8 snapshot downloaded and the T=2 server started initializing. The host closed the SSH connection before the API returned a result or the engine log could be collected. The cause of the disconnect was not verified. Neither arm returned text during that attempt.
 
 The first offer reached the SSH authentication timeout and was removed before downloading model weights. The second was removed after the connection closed. The provider's charges were $0.010 and $0.034, respectively, including storage and metered transfers. Both removals were confirmed. There was no qualifying offer for another full run within the remaining budget.
 
-For a future GB10 run, the launcher accepts `--engram-storage disk --kv-cache-mib 1024` so a trial can keep the Engram table on disk and bound the KV pool. The options match the pinned vLLM CLI. They were not exercised on CUDA with this loop. The FP8 package has not been published as a verified release.
+The launcher accepts `--engram-storage disk` with a bounded `--kv-cache-mib`. The December 5 attempt did not verify that configuration on GB10.
+
+## December 6 native checks
+
+The pinned [x86 vLLM image](https://hub.docker.com/r/vllm/vllm-openai/tags) at `sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae` generated text in stock and Cold T2 on an NVIDIA RTX PRO 6000 Blackwell Server Edition. The test used one GPU, eager mode, a 4,096-token context, disk Engram storage and 1,536 MiB of KV cache. Cold T2 matched both 16-token smoke responses across serial and concurrent schedules. One of the stock responses changed. `VLLM_BATCH_INVARIANT=1` stopped stock initialization because the build does not implement it for the GDN attention backend.
+
+The RTX smoke used `python serve.py vllm --base-dir /path/to/pinned-fp8 --gpu-memory-fraction 0.87 --engram-storage disk --kv-cache-mib 1536 --context 4096`, once with `--passes 2` and once with `--passes 1`.
+
+Both arms completed the same 23 benchmark prompts. Stock and Cold T2 both passed 4/9 BigCodeBench and 7/8 BFCL prompts; HumanEval+ was 5/6 for stock and 4/6 for Cold T2. An independent reviewer regraded all recorded outputs offline. See the [published scope and results](https://huggingface.co/jayyun98/Looped-Qwen4-35B-A3B-MLX/blob/0aa201773e86eb3b4e5255f2fbe090477d59446e/BROAD_EVALUATION.md#serving-beyond-apple-silicon). Use official Qwen4 FP8 for general NVIDIA deployment.
+
+The first SGLang run reached the pinned ARM64 image but stopped in preflight because the model source resolver looked up a namespace parent before it had been imported. The resolver now finds nested namespace packages without loading the engine. With the exact model source from the deployment images, local preflight passed for stock and Cold T2, as did both engines' CPU forward fixtures. The first SGLang run did not reach GPU generation.
+
+The next SGLang attempt passed the namespace preflight on GB10 but stopped before loading weights: the packaged parser rejected `--disable-piecewise-cuda-graph` in both arms. The launcher now uses `--disable-prefill-cuda-graph` and retains `--disable-decode-cuda-graph`. The argument parser extracted from the exact ARM image accepted and prepared both corrected commands locally.
+
+The final GB10 run verified those same commands in the installed image before transferring the FP8 snapshot. At server configuration, both arms stopped because this build rejects `--language-model-only` for `Qwen4ExpForConditionalGeneration`. We reproduced that architecture check locally with the pinned config and no model shards. Both arms stopped before weight loading and returned no text. A future run should check configuration resolution with the pinned config and tokenizer before fetching the shards. SGLang is outside the verified engine scope for the loop.
