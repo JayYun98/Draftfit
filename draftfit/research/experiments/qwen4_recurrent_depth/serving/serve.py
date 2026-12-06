@@ -132,7 +132,7 @@ def server_command(
         "--ple-offload-embedding",
         "--disable-radix-cache",
         "--disable-decode-cuda-graph",
-        "--disable-piecewise-cuda-graph",
+        "--disable-prefill-cuda-graph",
     ]
 
 
