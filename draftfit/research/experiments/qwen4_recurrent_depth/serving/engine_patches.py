@@ -190,20 +190,24 @@ def patch_source(engine, source):
 
 
 def find_source(fullname):
-    """Find the installed native model source without importing CUDA modules."""
+    """Find the installed native model source without importing its packages."""
     parts = fullname.split(".")
     parent = None
     for i in range(1, len(parts) + 1):
         name = ".".join(parts[:i])
-        # A top-level editable install may register through its own finder.
+        # An editable top-level install may register its own finder. Resolve
+        # children by their local name: a dotted namespace spec would look up
+        # its parent in sys.modules, but we have not imported that parent.
         spec = (
             importlib.util.find_spec(name)
             if i == 1
-            else importlib.machinery.PathFinder.find_spec(name, parent)
+            else importlib.machinery.PathFinder.find_spec(parts[i - 1], parent)
         )
         if spec is None:
             raise ModuleNotFoundError(f"Missing native engine module: {name}")
         parent = spec.submodule_search_locations
+        if i < len(parts) and parent is None:
+            raise ModuleNotFoundError(f"Native engine module is not a package: {name}")
     return spec.origin
 
 

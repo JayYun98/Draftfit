@@ -3,15 +3,17 @@
 import argparse
 import ast
 import json
+import sys
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace as NS
+from unittest.mock import patch
 
 import native_runtime as native
 import torch
 from cold_reference import entry_carry, execution_slots
-from engine_patches import patch_source
+from engine_patches import find_source, patch_source
 from serve import TOKENIZER_SHA256, stage_checkpoint
 
 
@@ -22,6 +24,19 @@ def _step(h, weight_id, state):
 
 def _combine(h, block, injection):
     return h + block * injection
+
+
+def verify_namespace_source(scratch):
+    name = "_draftfit_qwen4_source_probe"
+    fixture = scratch / name / "namespace" / "regular"
+    fixture.mkdir(parents=True)
+    (fixture / "__init__.py").write_text('raise RuntimeError("Engine imported")\n')
+    source = fixture / "model.py"
+    source.write_text('raise RuntimeError("Engine model imported")\n')
+    with patch.object(sys, "path", [str(scratch), *sys.path]):
+        assert Path(find_source(f"{name}.namespace.regular.model")) == source
+    assert not any(n == name or n.startswith(name + ".") for n in sys.modules)
+    print("Native source discovery: resolved nested namespace without engine imports")
 
 
 class _Layer:
@@ -244,6 +259,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="qwen4-cpu-check-") as tmp:
         scratch = Path(tmp)
+        verify_namespace_source(scratch)
         base = scratch / "fixture"
         base.mkdir()
         (base / "config.json").write_bytes(args.config.read_bytes())
