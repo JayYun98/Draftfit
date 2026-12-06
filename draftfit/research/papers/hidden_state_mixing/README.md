@@ -95,9 +95,222 @@ Single seed, Python 3.12.8, Torch 2.11.0, Transformers 5.12.1, eager FP32.
 Default training, capture storage, export and serving were unchanged. No GPU run for
 this label or acceptance check, no timing comparison and no deployment claim.
 
-**Next gate:** establish a TTT control with measurable second-position acceptance on a
-training-only calibration split, then freeze the training budget and repeat the paired
-comparison on fresh prefixes. Do not select hyperparameters on these 32 evaluation rows.
+## Can the baseline reach the second proposal?
+
+On December 6 we screened a stronger EAGLE3 TTT control on the **training split only**. The rule required two accepted proposals on at least two distinct calibration documents. We checked after 48 updates, then after 96 if needed. Neither budget met the rule. No HSM arm or new held-out evaluation ran in this experiment.
+
+Each count is the number of prefixes that accepted at least that many consecutive proposals. The denominator is 64 prefixes from 16 documents (four prefix lengths per document). The initial target bonus does not count.
+
+| CPU control | First | Second | Third | Documents reaching second |
+| --- | ---: | ---: | ---: | ---: |
+| EAGLE3 TTT, 48 updates | 4 | 0 | 0 | 0 |
+| EAGLE3 TTT, 96 updates | 2 | 0 | 0 | 0 |
+| First 4 pretrained target layers | 3 | 0 | 0 | 0 |
+| First 8 pretrained target layers | 3 | 0 | 0 | 0 |
+| First 16 pretrained target layers | 10 | 3 | 0 | 3 |
+| First 24 pretrained target layers | 20 | 6 | 0 | 6 |
+| Full 30-layer target (identity check) | 64 | 64 | 64 | 16 |
+
+The TTT draft used a 96-wide hidden state. Its frozen token embeddings and output head came from projecting the teacher weights onto the leading 96 eigenvectors of the output head's uncentered Gram matrix. The final teacher tap initialized the input projection in the same basis. Training used 48 paragraphs, 24 tokens each, batch size two, AdamW at 0.001 and seed 29. Calibration used 16 other training paragraphs at prefix lengths 8, 12, 16 and 20.
+
+The pretrained layer controls use the original decoder, final norm and readout. They show that the cohort can distinguish a second match, but they do not test the EAGLE3 or HSM architecture. The small difference between 48 and 96 updates is descriptive. It does not establish a regression or an HSM effect.
+
+**Next gate:** test a native EAGLE3 control that preserves the full target embedding/readout width, on the same training-only screen. Do not open fresh validation or compare HSM until the native baseline passes. No CUDA, throughput or serving test was run for this calibration.
+
+<details>
+<summary>Reproduce the CPU controls</summary>
+
+From the source checkout, save the block as `calibration.py`. Run `PYTHONPATH=. python calibration.py MODEL_DIR TRAIN_PARQUET`. Use the [pinned SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2) files and the [WikiText-2 raw training parquet](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/train-00000-of-00001.parquet). The run used PyTorch 2.11.0 and Transformers 5.12.1 on macOS CPU.
+
+```python
+import sys
+import pyarrow.parquet as pq
+from pathlib import Path
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM, LlamaConfig
+from draftfit.research.tests.test_hsm_trainer_labels import (
+    OfflineTransformersCapture,
+    OnlineEagle3Model,
+    Eagle3TrainStrategy,
+    TargetHead,
+    TrainBatch,
+    build_offline_collator,
+    capture_row,
+    LlamaForCausalLMEagle3,
+    observed_loss_mask,
+)
+
+torch.manual_seed(29)
+torch.set_num_threads(2)
+path = Path(sys.argv[1])
+texts = pq.read_table(sys.argv[2], columns=["text"])["text"]
+indices = [
+    int(n)
+    for n in """
+22431 27248 4872 21181 20899 28209 17870 4224 466 31911 32379 24767
+32986 22152 36492 23123 31116 26432 19132 1192 11316 1168 17598 4252
+31763 1680 28148 17835 14404 171 11034 9574 27344 23578 9386 14591
+4232 667 26189 26221 26254 4317 9636 13959 19915 19513 31086 35631
+11783 20230 2226 20893 35464 33521 26017 6411 8681 26559 35255 22726
+7395 19920 17727 1075
+""".split()
+]
+all_rows = [dict(id=f"train:{i}", text=texts[i].as_py()) for i in indices]
+train, cal = all_rows[:48], all_rows[48:]
+assert len({r["text"] for r in train + cal}) == 64
+tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
+
+
+def tokens(text):
+    return tok.encode(text, add_special_tokens=False)
+
+
+teacher = (
+    AutoModelForCausalLM.from_pretrained(
+        path, dtype=torch.float32, local_files_only=True, attn_implementation="eager"
+    )
+    .eval()
+    .requires_grad_(False)
+)
+cap = OfflineTransformersCapture(teacher)
+cap.set_capture_layers([0, 15, 29])
+head = TargetHead(path)
+head.fc = teacher.get_output_embeddings()
+v = teacher.config.vocab_size
+h = teacher.config.hidden_size
+k = 96
+draft = LlamaForCausalLMEagle3(
+    LlamaConfig(
+        hidden_size=k,
+        intermediate_size=192,
+        num_attention_heads=6,
+        num_key_value_heads=2,
+        num_hidden_layers=1,
+        vocab_size=v,
+        draft_vocab_size=v,
+        target_hidden_size=h,
+    )
+)
+with torch.no_grad():
+    readout = head.fc.weight
+    _, basis = torch.linalg.eigh(readout.T @ readout)
+    basis = basis[:, -k:]
+    basis = basis * basis[basis.abs().argmax(0), torch.arange(k)].sign()
+    draft.embed_tokens.weight.copy_(teacher.get_input_embeddings().weight @ basis)
+    draft.lm_head.weight.copy_(readout @ basis)
+    draft.fc.weight.zero_()
+    draft.fc.weight[:, -h:].copy_(basis.T)
+draft.embed_tokens.weight.requires_grad_(False)
+draft.lm_head.weight.requires_grad_(False)
+
+
+def trainable(model):
+    return [x for x in model.parameters() if x.requires_grad]
+
+
+strategy = Eagle3TrainStrategy(OnlineEagle3Model(draft, length=3), target_head=head)
+pairs = []
+for i in range(0, len(train), 2):
+    xx = [torch.tensor(tokens(row["text"])[:24]) for row in train[i : i + 2]]
+    assert all(len(x) == 24 for x in xx)
+    t = build_offline_collator()([capture_row(cap, x) for x in xx])
+    docs = torch.zeros_like(t["input_ids"])
+    t["loss_mask"] = observed_loss_mask(docs, t["loss_mask"])
+    pairs.append(
+        (
+            TrainBatch(
+                [r["id"] for r in train[i : i + 2]],
+                "eagle3",
+                t,
+                {"target_repr": "hidden_state"},
+            ),
+            docs,
+        )
+    )
+
+
+@torch.no_grad()
+def case(row, length):
+    prefix = tokens(row["text"])[:length]
+    assert len(prefix) == length
+    x = torch.tensor(prefix)[None]
+    aux = capture_row(cap, x[0])["hidden_state"]
+    seq = x
+    for _ in range(4):
+        nxt = teacher(seq, use_cache=False).logits[:, -1].argmax(-1, keepdim=True)
+        seq = torch.cat([seq, nxt], 1)
+    return (row["id"], length, aux, seq)
+
+
+@torch.no_grad()
+def score(model, c):
+    _, length, aux, seq = c
+    if int(seq[0, length]) == tok.eos_token_id:
+        return 0
+    state = model.project_hidden_states(aux)
+    count = 0
+    for j in range(3):
+        inputs = seq[:, 1 : length + 1 + j]
+        res = model.backbone(
+            model.embed_input_ids(inputs),
+            state,
+            None,
+            None,
+            torch.arange(inputs.size(1))[None],
+        )
+        guess = int(model.compute_logits(res[:, -1]).argmax(-1))
+        if guess != int(seq[0, length + 1 + j]):
+            break
+        count += 1
+        if guess == tok.eos_token_id:
+            break
+        state = torch.cat([state, res[:, -1:]], 1)
+    return count
+
+
+cases = [case(row, length) for row in cal for length in [8, 12, 16, 20]]
+opt = torch.optim.AdamW(trainable(draft), lr=0.001)
+for i in range(96):
+    batch, _ = pairs[i % len(pairs)]
+    opt.zero_grad()
+    loss = strategy.forward_loss(batch).loss
+    loss.backward()
+    assert torch.isfinite(loss)
+    opt.step()
+    if i + 1 in (48, 96):
+        values = [(c[0], score(draft, c)) for c in cases]
+        tails = len({r[0] for r in values if r[1] >= 2})
+        print("TTT", i + 1, tails, [sum(r[1] >= j for r in values) for j in (1, 2, 3)])
+        if tails >= 2:
+            break
+
+# The diagnostic below never updates the target and reads only calibration inputs.
+original = teacher.model.layers
+with torch.no_grad():
+    for depth in (4, 8, 16, 24, 30):
+        teacher.model.layers = original[:depth]
+        teacher.config.num_hidden_layers = depth
+        matches = []
+        for rid, length, _, seq in cases:
+            expected = seq[0, length + 1 :].tolist()
+            limit = 0 if seq[0, length] == tok.eos_token_id else 3
+            if tok.eos_token_id in expected:
+                limit = min(limit, expected.index(tok.eos_token_id) + 1)
+            pred = (
+                teacher(seq[:, :-1], use_cache=False)
+                .logits[0, length : length + 3]
+                .argmax(-1)
+                .tolist()
+            )
+            hits = [a == b for a, b in zip(pred[:limit], expected[:limit])]
+            count = next((i for i, h in enumerate(hits) if not h), len(hits))
+            if depth == 30:
+                assert count == limit
+            matches.append((rid, count))
+        print("layers", depth, [sum(c >= j for _, c in matches) for j in (1, 2, 3)])
+```
+
+</details>
 
 ## Sources
 
