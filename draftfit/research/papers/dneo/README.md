@@ -41,6 +41,9 @@ SUMS
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python torch==2.11.0 transformers==5.8.1
 PYTHONPATH=author/src .venv/bin/python - <<'PY'
+if not __debug__:
+    raise SystemExit("DNeo verification requires assertions. Unset PYTHONOPTIMIZE and run without -O or -OO.")
+
 import json
 import math
 from pathlib import Path
