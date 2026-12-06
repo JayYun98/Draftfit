@@ -13,7 +13,7 @@ from pathlib import Path
 import mlx.core as mx
 import mlx.nn as nn
 import requests
-from huggingface_hub import snapshot_download
+from huggingface_hub import constants, snapshot_download
 from mlx_lm.utils import _get_classes, infer_quant_config, load_tokenizer
 
 REPO = "mlx-community/Qwen4-35B-A3B-4bit-text"
@@ -78,13 +78,16 @@ def load_directory(directory):
     return assemble(directory, weights)
 
 
-def load_cached(repo, revision):
+def load_cached(repo, revision, *, local_files_only=None):
+    if local_files_only is None:
+        local_files_only = constants.HF_HUB_OFFLINE
     return load_directory(
         snapshot_download(
             repo,
             revision=revision,
             token=False,
             allow_patterns=[*FILES, "*.safetensors"],
+            local_files_only=local_files_only,
         )
     )
 

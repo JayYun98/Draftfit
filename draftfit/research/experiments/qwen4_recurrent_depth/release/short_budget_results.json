@@ -1,0 +1,2602 @@
+{
+  "schema": 1,
+  "scope": "Paired, short-output local evaluation; not a full-benchmark leaderboard.",
+  "tasks": {
+    "math500": {
+      "dataset": "HuggingFaceH4/MATH-500",
+      "revision": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be",
+      "raw_sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132",
+      "configuration": {
+        "cap": 640,
+        "device": "Apple M5 Pro",
+        "model": "mlx-community/Qwen4-35B-A3B-4bit-text",
+        "prompts_sha": "ebef634f40008e7effccbdce4494d17fe186bc29102115a1a6e1989eb5c41f38",
+        "revision": "a273992c21ffb7ce7fdfd67c360a6497d5bb364f",
+        "sampling": "greedy",
+        "t2_sha": "28aa4d1c8d8d84ed565f085655266cd8eec67f3443075084d631f21185e227ee",
+        "t3_sha": "524a79685d138a227196895d7d5aa833886bf2ea7042409305940ad2115f220a"
+      },
+      "cases": [
+        {
+          "id": "test/counting_and_probability/159.json",
+          "level": 5
+        },
+        {
+          "id": "test/algebra/2779.json",
+          "level": 5
+        },
+        {
+          "id": "test/algebra/2277.json",
+          "level": 5
+        },
+        {
+          "id": "test/intermediate_algebra/102.json",
+          "level": 4
+        },
+        {
+          "id": "test/counting_and_probability/1009.json",
+          "level": 5
+        },
+        {
+          "id": "test/counting_and_probability/339.json",
+          "level": 4
+        },
+        {
+          "id": "test/intermediate_algebra/834.json",
+          "level": 3
+        },
+        {
+          "id": "test/algebra/694.json",
+          "level": 3
+        },
+        {
+          "id": "test/prealgebra/1908.json",
+          "level": 3
+        },
+        {
+          "id": "test/prealgebra/1353.json",
+          "level": 5
+        },
+        {
+          "id": "test/algebra/246.json",
+          "level": 4
+        },
+        {
+          "id": "test/number_theory/1172.json",
+          "level": 4
+        },
+        {
+          "id": "test/number_theory/1201.json",
+          "level": 3
+        },
+        {
+          "id": "test/prealgebra/1733.json",
+          "level": 3
+        },
+        {
+          "id": "test/algebra/2176.json",
+          "level": 5
+        },
+        {
+          "id": "test/intermediate_algebra/446.json",
+          "level": 3
+        },
+        {
+          "id": "test/number_theory/149.json",
+          "level": 4
+        },
+        {
+          "id": "test/number_theory/911.json",
+          "level": 4
+        },
+        {
+          "id": "test/number_theory/838.json",
+          "level": 5
+        },
+        {
+          "id": "test/number_theory/1032.json",
+          "level": 3
+        },
+        {
+          "id": "test/algebra/1529.json",
+          "level": 3
+        },
+        {
+          "id": "test/number_theory/1065.json",
+          "level": 4
+        },
+        {
+          "id": "test/prealgebra/1558.json",
+          "level": 5
+        },
+        {
+          "id": "test/prealgebra/2057.json",
+          "level": 4
+        }
+      ],
+      "arms": {
+        "short_budget": {
+          "strict_passes": 19,
+          "content_correct": 20,
+          "truncated": 4,
+          "unclosed_thought": 0,
+          "generated_tokens_excluding_eos": 10754,
+          "model_seconds": 377.25,
+          "per_case": [
+            {
+              "id": "test/algebra/1529.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 157,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2176.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 519,
+              "forced_at": 512
+            },
+            {
+              "id": "test/algebra/2277.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 519,
+              "forced_at": 512
+            },
+            {
+              "id": "test/algebra/246.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 404,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2779.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 536,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/694.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 367,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/1009.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 357,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/159.json",
+              "strict_pass": false,
+              "content_correct": true,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": 512
+            },
+            {
+              "id": "test/counting_and_probability/339.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 373,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/102.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 593,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/446.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 381,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/834.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1032.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1065.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 441,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1172.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 462,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1201.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 161,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/149.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 509,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/838.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/911.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 584,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1353.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 576,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1558.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 326,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1733.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 520,
+              "forced_at": 512
+            },
+            {
+              "id": "test/prealgebra/1908.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 304,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/2057.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 105,
+              "forced_at": null
+            }
+          ]
+        },
+        "titus_t3": {
+          "strict_passes": 17,
+          "content_correct": 17,
+          "truncated": 7,
+          "unclosed_thought": 4,
+          "generated_tokens_excluding_eos": 11116,
+          "model_seconds": 388.78,
+          "per_case": [
+            {
+              "id": "test/algebra/1529.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 157,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2176.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2277.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/246.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 404,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2779.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 536,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/694.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 367,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/1009.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 357,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/159.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/339.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 373,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/102.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 593,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/446.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 381,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/834.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1032.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1065.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 441,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1172.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 462,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1201.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 161,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/149.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 509,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/838.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/911.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 584,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1353.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 576,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1558.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 326,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1733.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1908.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 304,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/2057.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 105,
+              "forced_at": null
+            }
+          ]
+        },
+        "titus_t3_cd": {
+          "strict_passes": 18,
+          "content_correct": 18,
+          "truncated": 6,
+          "unclosed_thought": 3,
+          "generated_tokens_excluding_eos": 11042,
+          "model_seconds": 356.23,
+          "per_case": [
+            {
+              "id": "test/algebra/1529.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 157,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2176.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2277.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/246.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 366,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2779.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 539,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/694.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 367,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/1009.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 358,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/159.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/339.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 451,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/102.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 593,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/446.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 382,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/834.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 482,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1032.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 522,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1065.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1172.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 462,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1201.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 161,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/149.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 496,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/838.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/911.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 584,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1353.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 544,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1558.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 332,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1733.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1908.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 301,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/2057.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 105,
+              "forced_at": null
+            }
+          ]
+        },
+        "titus_t2": {
+          "strict_passes": 19,
+          "content_correct": 19,
+          "truncated": 4,
+          "unclosed_thought": 2,
+          "generated_tokens_excluding_eos": 10946,
+          "model_seconds": 292.42,
+          "per_case": [
+            {
+              "id": "test/algebra/1529.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 166,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2176.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2277.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/246.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 435,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2779.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 597,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/694.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 381,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/1009.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 372,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/159.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/339.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 422,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/102.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 632,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/446.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 382,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/834.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 601,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1032.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 559,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1065.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 455,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1172.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 515,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1201.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 150,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/149.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 574,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/838.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 497,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/911.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 536,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1353.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 499,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1558.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 202,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1733.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1908.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 304,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/2057.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 107,
+              "forced_at": null
+            }
+          ]
+        },
+        "cold_t2": {
+          "strict_passes": 19,
+          "content_correct": 19,
+          "truncated": 5,
+          "unclosed_thought": 1,
+          "generated_tokens_excluding_eos": 9593,
+          "model_seconds": 261.07,
+          "per_case": [
+            {
+              "id": "test/algebra/1529.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 152,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2176.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2277.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/246.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 302,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/2779.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 463,
+              "forced_at": null
+            },
+            {
+              "id": "test/algebra/694.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 356,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/1009.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 352,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/159.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/counting_and_probability/339.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 251,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/102.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/446.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 354,
+              "forced_at": null
+            },
+            {
+              "id": "test/intermediate_algebra/834.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 512,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1032.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 373,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1065.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 419,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1172.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 507,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/1201.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 156,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/149.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 459,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/838.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 299,
+              "forced_at": null
+            },
+            {
+              "id": "test/number_theory/911.json",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 640,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1353.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 466,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1558.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 502,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1733.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 292,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/1908.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 105,
+              "forced_at": null
+            },
+            {
+              "id": "test/prealgebra/2057.json",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 73,
+              "forced_at": null
+            }
+          ]
+        }
+      },
+      "short_budget_pairs": {
+        "titus_t3": {
+          "wins": [
+            "test/algebra/2277.json",
+            "test/algebra/2176.json"
+          ],
+          "losses": [],
+          "exact_p_two_sided": 0.5
+        },
+        "titus_t3_cd": {
+          "wins": [
+            "test/algebra/2277.json",
+            "test/algebra/2176.json",
+            "test/number_theory/1065.json"
+          ],
+          "losses": [
+            "test/intermediate_algebra/834.json",
+            "test/number_theory/1032.json"
+          ],
+          "exact_p_two_sided": 1.0
+        },
+        "titus_t2": {
+          "wins": [
+            "test/algebra/2277.json",
+            "test/algebra/2176.json"
+          ],
+          "losses": [
+            "test/intermediate_algebra/834.json",
+            "test/number_theory/1032.json"
+          ],
+          "exact_p_two_sided": 1.0
+        },
+        "cold_t2": {
+          "wins": [
+            "test/algebra/2277.json",
+            "test/intermediate_algebra/102.json",
+            "test/algebra/2176.json",
+            "test/number_theory/911.json"
+          ],
+          "losses": [
+            "test/intermediate_algebra/834.json",
+            "test/prealgebra/1733.json",
+            "test/number_theory/838.json",
+            "test/number_theory/1032.json"
+          ],
+          "exact_p_two_sided": 1.0
+        }
+      },
+      "case_sha256": "ebef634f40008e7effccbdce4494d17fe186bc29102115a1a6e1989eb5c41f38",
+      "cold_t2_sha256": "81d4efc1ccb19b3ae0a81e90e5505fb15d9c0daec1ee3c028dd3942cf7354b42"
+    },
+    "livecodebench_v6": {
+      "dataset": "livecodebench/code_generation_lite",
+      "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505",
+      "raw_sha256": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5",
+      "configuration": {
+        "cap": 1280,
+        "device": "Apple M5 Pro",
+        "model": "mlx-community/Qwen4-35B-A3B-4bit-text",
+        "prompts_sha": "6ea1f707f0f68c7952b8bb4d60c7a74e674b51f3f71dd7e29a68709d94a54af3",
+        "revision": "a273992c21ffb7ce7fdfd67c360a6497d5bb364f",
+        "sampling": "greedy",
+        "t2_sha": "28aa4d1c8d8d84ed565f085655266cd8eec67f3443075084d631f21185e227ee",
+        "t3_sha": "524a79685d138a227196895d7d5aa833886bf2ea7042409305940ad2115f220a"
+      },
+      "cases": [
+        {
+          "id": "leetcode:3743",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc395_c",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:arc192_d",
+          "difficulty": "hard"
+        },
+        {
+          "id": "atcoder:abc396_g",
+          "difficulty": "hard"
+        },
+        {
+          "id": "atcoder:abc400_e",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3701",
+          "difficulty": "hard"
+        },
+        {
+          "id": "atcoder:abc390_e",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3763",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc394_c",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc391_d",
+          "difficulty": "medium"
+        },
+        {
+          "id": "leetcode:3801",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3777",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3744",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3750",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc397_c",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc396_d",
+          "difficulty": "medium"
+        },
+        {
+          "id": "leetcode:3786",
+          "difficulty": "medium"
+        },
+        {
+          "id": "leetcode:3674",
+          "difficulty": "hard"
+        },
+        {
+          "id": "leetcode:3759",
+          "difficulty": "medium"
+        },
+        {
+          "id": "leetcode:3722",
+          "difficulty": "medium"
+        },
+        {
+          "id": "atcoder:abc395_f",
+          "difficulty": "hard"
+        },
+        {
+          "id": "atcoder:arc192_a",
+          "difficulty": "medium"
+        },
+        {
+          "id": "leetcode:3725",
+          "difficulty": "hard"
+        },
+        {
+          "id": "atcoder:abc391_f",
+          "difficulty": "hard"
+        }
+      ],
+      "arms": {
+        "short_budget": {
+          "strict_passes": 4,
+          "content_correct": 4,
+          "truncated": 15,
+          "unclosed_thought": 0,
+          "generated_tokens_excluding_eos": 27282,
+          "model_seconds": 885.5,
+          "per_case": [
+            {
+              "id": "atcoder:abc390_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc391_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc391_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc394_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1051,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc395_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 343,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc396_d",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 691,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_g",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1061,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:abc397_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 360,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc400_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1182,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:arc192_a",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "atcoder:arc192_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3674",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3701",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3722",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3725",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3743",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1153,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3744",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3750",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1070,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3759",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3763",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1171,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3777",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3786",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            },
+            {
+              "id": "leetcode:3801",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": 896
+            }
+          ]
+        },
+        "titus_t3": {
+          "strict_passes": 3,
+          "content_correct": 3,
+          "truncated": 20,
+          "unclosed_thought": 19,
+          "generated_tokens_excluding_eos": 28064,
+          "model_seconds": 910.18,
+          "per_case": [
+            {
+              "id": "atcoder:abc390_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc394_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 343,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_d",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 691,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_g",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc397_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 360,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc400_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_a",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3674",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3701",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3722",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3725",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3743",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3744",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3750",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1070,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3759",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3763",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3777",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3786",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3801",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            }
+          ]
+        },
+        "titus_t3_cd": {
+          "strict_passes": 2,
+          "content_correct": 3,
+          "truncated": 21,
+          "unclosed_thought": 19,
+          "generated_tokens_excluding_eos": 28312,
+          "model_seconds": 926.16,
+          "per_case": [
+            {
+              "id": "atcoder:abc390_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc394_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 325,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_d",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 525,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_g",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc397_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 582,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc400_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_a",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3674",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3701",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3722",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3725",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3743",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3744",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3750",
+              "strict_pass": false,
+              "content_correct": true,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3759",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3763",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3777",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3786",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3801",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            }
+          ]
+        },
+        "titus_t2": {
+          "strict_passes": 3,
+          "content_correct": 3,
+          "truncated": 21,
+          "unclosed_thought": 21,
+          "generated_tokens_excluding_eos": 29237,
+          "model_seconds": 747.68,
+          "per_case": [
+            {
+              "id": "atcoder:abc390_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc394_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_d",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 677,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_g",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc397_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 749,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc400_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_a",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3674",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3701",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3722",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3725",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3743",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3744",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3750",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 931,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3759",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3763",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3777",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3786",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3801",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            }
+          ]
+        },
+        "cold_t2": {
+          "strict_passes": 3,
+          "content_correct": 3,
+          "truncated": 17,
+          "unclosed_thought": 17,
+          "generated_tokens_excluding_eos": 26411,
+          "model_seconds": 694.78,
+          "per_case": [
+            {
+              "id": "atcoder:abc390_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc391_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc394_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_c",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 375,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc395_f",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_d",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 445,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc396_g",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc397_c",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 441,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:abc400_e",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_a",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "atcoder:arc192_d",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3674",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3701",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3722",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1085,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3725",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 1274,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3743",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3744",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3750",
+              "strict_pass": true,
+              "content_correct": true,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 269,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3759",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3763",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": false,
+              "thought_closed": true,
+              "generated_tokens_excluding_eos": 762,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3777",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3786",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            },
+            {
+              "id": "leetcode:3801",
+              "strict_pass": false,
+              "content_correct": false,
+              "capped": true,
+              "thought_closed": false,
+              "generated_tokens_excluding_eos": 1280,
+              "forced_at": null
+            }
+          ]
+        }
+      },
+      "short_budget_pairs": {
+        "titus_t3": {
+          "wins": [
+            "atcoder:abc396_g"
+          ],
+          "losses": [],
+          "exact_p_two_sided": 1.0
+        },
+        "titus_t3_cd": {
+          "wins": [
+            "atcoder:abc395_c",
+            "atcoder:abc396_g"
+          ],
+          "losses": [],
+          "exact_p_two_sided": 0.5
+        },
+        "titus_t2": {
+          "wins": [
+            "atcoder:abc395_c",
+            "atcoder:abc396_g"
+          ],
+          "losses": [
+            "leetcode:3750"
+          ],
+          "exact_p_two_sided": 1.0
+        },
+        "cold_t2": {
+          "wins": [
+            "atcoder:abc395_c",
+            "atcoder:abc396_g"
+          ],
+          "losses": [
+            "leetcode:3750"
+          ],
+          "exact_p_two_sided": 1.0
+        }
+      },
+      "case_sha256": "6ea1f707f0f68c7952b8bb4d60c7a74e674b51f3f71dd7e29a68709d94a54af3",
+      "cold_t2_sha256": "81d4efc1ccb19b3ae0a81e90e5505fb15d9c0daec1ee3c028dd3942cf7354b42",
+      "judge": {
+        "judge_revision": "28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24",
+        "judge_sha256": "1680b8228c9ba7424d23e1b8d6b7b8512bf0b38950a1c6943b09fcd441bb26ad"
+      }
+    }
+  },
+  "verification": {
+    "independent_original_regrade": "all 24\u00d73 records for both tasks",
+    "real_inference_spot_checks": [
+      "test/algebra/2277.json",
+      "atcoder:abc396_g"
+    ],
+    "scope": "Targeted replay, not another random sample.",
+    "supplementary_comparisons": [
+      "cold_t2",
+      "titus_t2"
+    ],
+    "independent_supplementary_regrade": "all 24\u00d72 records for both tasks"
+  }
+}

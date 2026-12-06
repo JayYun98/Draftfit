@@ -12,13 +12,38 @@ tags:
 
 # Looped-Qwen4-35B-A3B-MLX
 
-This is an experimental **untrained, two-pass text loop** for Qwen4-35B-A3B on Apple silicon. Layers 12 through 27 (zero-based) run twice using shared weights and independent attention and recurrent caches. The other layers run once. The only nonzero contribution at initialization is the carry at the start of the second pass. No fine-tuning was performed on the released adapter.
+**Run Looped Qwen4 on Apple silicon with a fixed output budget.** [Short Budget](#run-short-budget-on-apple-silicon) uses Jason Titus's released three-pass adapter and leaves room for a boxed math answer or Python solution. [Cold T=2](#run-the-original-cold-t2-overlay) is a separate, untrained two-pass overlay.
 
-The repository contains a 22 MiB recurrence overlay and its Python runner. The runner fetches a pinned MLX text checkpoint separately. This is a custom overlay with a loop runtime; load it with `run.py` below. It does not implement vision, audio, native MTP, or serving on other runtimes.
+## Head-to-head at the same output limits
 
-## Run on Apple silicon
+Each scored row uses the same pinned Qwen4 MLX 4-bit base, Apple M5 Pro, prompts, greedy decoding, and graders. Each task uses 24 problems kept separate from development. A solve requires a correct answer, a closed thinking block, and natural termination within the cap.
 
-Use Python 3.12 and Git. The 4-bit base was verified on an M5 Pro with 64 GiB of unified memory. Checkpoint sizes below give download and cache sizes; generation needs additional memory for caches and activations.
+| Looped Qwen4 release or profile | Checkpoint and decode | MATH-500 (640 tokens) | LiveCodeBench v6 (1,280 tokens) |
+| --- | --- | ---: | ---: |
+| **This release · Short Budget** | Titus T=3 with math or code answer reserve | **19/24** | **4/24** |
+| [Looped-Qwen4-35B-A3B](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B) · T=3 | Titus T=3, plain greedy decode | 17/24 | 3/24 |
+| Titus T=3 + LoopCD | Same T=3 checkpoint, with LoopCD at 0.15 | 18/24 | 2/24 |
+| Titus T=2 | Published default two-pass adapter | **19/24** | 3/24 |
+| This release · Cold T=2 | Untrained two-pass overlay | **19/24** | 3/24 |
+| [Looped-Qwen4-35B-A3B-Stage2](https://huggingface.co/jayasuryajsk/Looped-Qwen4-35B-A3B-Stage2) | Separate Stage 2 checkpoint and author evaluation | Not measured here | Not measured here |
+| [Strata Qwen4 loop](https://github.com/Niko1221/Strata/releases/tag/v0.2.28) | Separate engine and optional loop | Not measured here | Not measured here |
+
+**Short Budget leads on short code outputs: 4/24 versus 3/24 for the next best setting.** On math it ties Cold T=2 and Titus T=2 at 19/24. For numeric math alone, Cold T=2 reaches the same score with one fewer pass. These are small cohorts. [Benchmark methods and per-case results](BENCHMARKS.md) include the independent rerun and the exact score definition. [Titus's FP8 evaluation on H100](https://github.com/jasontitus/loopedqwen/blob/33bc0dacf2509f761767db10661c7701b78a5907/runs/qwen4_35b_v41/SCORECARD_QWEN4_35B.md) used a separate harness and up to 28,672 output tokens.
+
+## Run Short Budget on Apple silicon
+
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git on an Apple silicon Mac. The measured run used an M5 Pro with 64 GiB of unified memory. Peak MLX allocation was 33.39 GB in the coding comparison. Use `run_short_budget.py` to apply the loop.
+
+```sh
+uvx --from 'huggingface-hub==1.33.0' hf download jayyun98/Looped-Qwen4-35B-A3B-MLX --local-dir Looped-Qwen4-35B-A3B-MLX
+cd Looped-Qwen4-35B-A3B-MLX
+uv run --no-project --python 3.12 --with-requirements requirements.txt python run_short_budget.py --profile math 'What is 17 × 24? Put the final number in \boxed{...}.'
+```
+
+For code, replace `--profile math` with `--profile code` and ask for a complete fenced Python 3 solution.
+
+<details>
+<summary>Use Python 3.12 and pip instead</summary>
 
 ```sh
 python3.12 -m venv .venv
@@ -27,8 +52,25 @@ python -m pip install 'huggingface-hub==1.33.0'
 hf download jayyun98/Looped-Qwen4-35B-A3B-MLX --local-dir Looped-Qwen4-35B-A3B-MLX
 cd Looped-Qwen4-35B-A3B-MLX
 python -m pip install -r requirements.txt
-python run.py 'What is 17 × 24? Give the final number.' --quant 4 --reasoning-effort off
+python run_short_budget.py --profile math 'What is 17 × 24? Put the final number in \boxed{...}.'
+python run_short_budget.py --profile code 'Return a complete fenced Python 3 solution that reads two integers and prints their sum.'
 ```
+
+</details>
+
+The runner fetches the 31.26 GB pinned MLX 4-bit base and the 24.5 MB published Titus T=3 sidecar. If you have the [standalone MLX-4bit bundle](https://huggingface.co/jayyun98/Looped-Qwen4-35B-A3B-MLX-4bit), add `--bundle /path/to/Looped-Qwen4-35B-A3B-MLX-4bit` to reuse its base files. Only the 4-bit base is supported by these profiles. Use `HF_HUB_OFFLINE=1` after the required files are cached.
+
+Math leaves 128 tokens for its answer. Code leaves 384. If thought is still open at the cutoff, the runner closes it and starts a boxed answer or a fenced Python block. Earlier output stays the same. Run any scored control via `--policy titus-t3`, `titus-t3-cd`, `titus-t2`, or `cold-t2`. Use `--json` to inspect token IDs and stop status.
+
+## Run the original Cold T=2 overlay
+
+```sh
+uv run --no-project --python 3.12 --with-requirements requirements.txt python run.py 'What is 17 × 24? Give the final number.' --quant 4 --reasoning-effort off
+```
+
+If you installed with pip, run the same command starting at `python run.py` from the activated environment.
+
+The 22 MiB untrained overlay runs layers 12 through 27 twice with shared weights and independent caches. Only the carry at the start of the second pass is nonzero at initialization. This overlay is independent of Short Budget.
 
 The default is `--passes 2`; use `--passes 1` for the stock path on the same base. The runner uses greedy decoding. The Hugging Face cache retains the base shards for later runs. If disk space is limited, pass `--low-disk ./staging` to stage and remove shards while loading; this still requires enough unified memory for the base and downloads the shards again on the next launch.
 
@@ -46,9 +88,9 @@ Each standalone bundle contains its base and runs without downloading another ch
 
 Both the 3-bit and 6-bit runs matched the greedy next token in all six prefill split checks. The largest mean absolute logit errors were 0.442 and 0.335 respectively. The 3-bit preview matched a separate forward implementation on the same split for the prompt above the 0.35 tolerance. The 3-bit and 6-bit runs were functional checks on short prompts.
 
-This release is specific to MLX. vLLM and SGLang can serve stock Qwen4, but they need their own implementation of the second pass, entry carry, and independent cache slots to run this overlay. Changing the weight format alone does not provide those semantics.
+Use the runners above to apply the overlays. A stock `mlx_lm.load` call does not install the loop. Short Budget is tested on Apple silicon with MLX. vLLM and SGLang need a separate runtime implementation of the shared layers, entry carry, and independent cache slots.
 
-## Small 4-bit pilot
+## Original 4-bit Cold T=2 pilot
 
 Paired, single-run evaluation on 16 held-out prompts per task. The elapsed times include prefill and generation.
 
@@ -64,3 +106,4 @@ The loop solved one additional math item on this subset and was slower on both t
 - Base: [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache 2.0); MLX conversions by `mlx-community`.
 - Runtime: [Apple MLX LM Qwen4 implementation](https://github.com/ml-explore/mlx-lm/pull/2140). Loop design adapted from the approach in [LoopedQwen Next](https://github.com/jasontitus/loopedqwen-next).
 - Overlay: `adapter.safetensors`, SHA-256 `81d4efc1ccb19b3ae0a81e90e5505fb15d9c0daec1ee3c028dd3942cf7354b42`. Apache 2.0 for the overlay and MIT for the accompanying runner code (see `LICENSE-code`).
+- Short Budget downloads [Jason Titus's published T=3 sidecar](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B/tree/7b08957d6bf36562a825e3c248285c37f6c361b6/mlx/default_t3). The Titus T=2 control downloads the separate [published T=2 sidecar](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B/tree/7b08957d6bf36562a825e3c248285c37f6c361b6/mlx/default_t2). The [vendored MLX helper](https://github.com/jasontitus/loopedqwen-next/blob/8288d80a2ae6c81ce73a7fc45cfa6f6723b5f2fe/src/looped_qwen_next/mlx_sidecar.py) retains the MIT copyright and terms in [`LICENSE-titus`](LICENSE-titus).

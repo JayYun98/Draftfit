@@ -6,6 +6,8 @@
 
 The untrained T=2 arm is available as [Looped-Qwen4-35B-A3B-MLX](https://huggingface.co/jayyun98/Looped-Qwen4-35B-A3B-MLX). See the [public model card source](release/README.md) for the runner and quantization choices.
 
+The same release also offers Short Budget, an MLX 4-bit decoding profile for Titus's public three-pass adapter. See the [comparison and usage](release/README.md#head-to-head-at-the-same-output-limits) and [paired evaluation protocol](release/BENCHMARKS.md).
+
 [Serving port notes](SERVING.md) document the cache layout and local reference checks for vLLM and SGLang.
 
 ## Transfer from Flash-Next
