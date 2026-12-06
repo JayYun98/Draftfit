@@ -28,8 +28,8 @@ rev=8451a2e8446c0bfa09be47623ff044d896540ec4
 hf="https://huggingface.co/J-sandler/Qwen3-4B-DNeo/resolve/$rev"
 curl -fsSL "$hf/config.json" -o config.json
 for span in 234825436-234825507 1277137190-1277137225; do
-    size=72; [ "$span" = 234825436-234825507 ] || size=36
-    curl -fsSL --range "$span" --max-filesize "$size" \
+    # Allow the redirect response; the digests below check each final payload.
+    curl -fsSL --range "$span" --max-filesize 65536 \
         "$hf/model.safetensors?range=$span" -o "part-$span"
 done
 shasum -a 256 -c <<'SUMS'
