@@ -120,10 +120,14 @@ The pretrained layer controls use the original decoder, final norm and readout. 
 <details>
 <summary>Reproduce the CPU controls</summary>
 
-From the source checkout, save the block as `calibration.py`. Run `PYTHONPATH=. python calibration.py MODEL_DIR TRAIN_PARQUET`. Use the [pinned SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2) files and the [WikiText-2 raw training parquet](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/train-00000-of-00001.parquet). The run used PyTorch 2.11.0 and Transformers 5.12.1 on macOS CPU.
+From the source checkout, save the block as `calibration.py`. Run `PYTHONPATH=. python calibration.py MODEL_DIR TRAIN_PARQUET`. Use the [pinned SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2) files and the [WikiText-2 raw training parquet](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/train-00000-of-00001.parquet). Each line prints the update count or layer depth, the number of distinct documents reaching proposal two, and the cumulative first/second/third prefix counts. The run used PyTorch 2.11.0 and Transformers 5.12.1 on macOS CPU.
 
 ```python
 import sys
+
+if not __debug__:
+    raise SystemExit("Calibration checks require assertions; run without Python optimization.")
+
 import pyarrow.parquet as pq
 from pathlib import Path
 import torch
@@ -307,7 +311,8 @@ with torch.no_grad():
             if depth == 30:
                 assert count == limit
             matches.append((rid, count))
-        print("layers", depth, [sum(c >= j for _, c in matches) for j in (1, 2, 3)])
+        tails = len({rid for rid, count in matches if count >= 2})
+        print("layers", depth, tails, [sum(c >= j for _, c in matches) for j in (1, 2, 3)])
 ```
 
 </details>
