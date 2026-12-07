@@ -115,7 +115,7 @@ The TTT draft used a 96-wide hidden state. Its frozen token embeddings and outpu
 
 The pretrained layer controls use the original decoder, final norm and readout. They show that the cohort can distinguish a second match, but they do not test the EAGLE3 or HSM architecture. The small difference between 48 and 96 updates is descriptive. It does not establish a regression or an HSM effect.
 
-**Next gate:** test a native EAGLE3 control that preserves the full target embedding/readout width, on the same training-only screen. Do not open fresh validation or compare HSM until the native baseline passes. No CUDA, throughput or serving test was run for this calibration.
+The [full-width follow-up](#does-full-width-or-a-greedy-training-path-help) tested this baseline on training data only. No CUDA, throughput or serving test was run for this calibration.
 
 <details>
 <summary>Reproduce the CPU controls</summary>
@@ -146,6 +146,11 @@ from draftfit.research.tests.test_hsm_trainer_labels import (
 
 torch.manual_seed(29)
 torch.set_num_threads(2)
+if len(sys.argv) not in (3, 4):
+    raise SystemExit("Usage: calibration.py MODEL_DIR TRAIN_PARQUET [full-natural|full-greedy]")
+mode = sys.argv[3] if len(sys.argv) == 4 else "narrow"
+if mode not in {"narrow", "full-natural", "full-greedy"}:
+    raise SystemExit("Unknown calibration mode")
 path = Path(sys.argv[1])
 texts = pq.read_table(sys.argv[2], columns=["text"])["text"]
 indices = [
@@ -182,7 +187,7 @@ head = TargetHead(path)
 head.fc = teacher.get_output_embeddings()
 v = teacher.config.vocab_size
 h = teacher.config.hidden_size
-k = 96
+k = 96 if mode == "narrow" else h
 draft = LlamaForCausalLMEagle3(
     LlamaConfig(
         hidden_size=k,
@@ -197,11 +202,16 @@ draft = LlamaForCausalLMEagle3(
 )
 with torch.no_grad():
     readout = head.fc.weight
-    _, basis = torch.linalg.eigh(readout.T @ readout)
-    basis = basis[:, -k:]
-    basis = basis * basis[basis.abs().argmax(0), torch.arange(k)].sign()
-    draft.embed_tokens.weight.copy_(teacher.get_input_embeddings().weight @ basis)
-    draft.lm_head.weight.copy_(readout @ basis)
+    if mode == "narrow":
+        _, basis = torch.linalg.eigh(readout.T @ readout)
+        basis = basis[:, -k:]
+        basis = basis * basis[basis.abs().argmax(0), torch.arange(k)].sign()
+        draft.embed_tokens.weight.copy_(teacher.get_input_embeddings().weight @ basis)
+        draft.lm_head.weight.copy_(readout @ basis)
+    else:
+        basis = torch.eye(h)
+        draft.embed_tokens.weight.copy_(teacher.get_input_embeddings().weight)
+        draft.lm_head.weight.copy_(readout)
     draft.fc.weight.zero_()
     draft.fc.weight[:, -h:].copy_(basis.T)
 draft.embed_tokens.weight.requires_grad_(False)
@@ -217,8 +227,18 @@ pairs = []
 for i in range(0, len(train), 2):
     xx = [torch.tensor(tokens(row["text"])[:24]) for row in train[i : i + 2]]
     assert all(len(x) == 24 for x in xx)
+    if mode == "full-greedy":
+        with torch.no_grad():
+            for j, original in enumerate(xx):
+                seq = original[:12][None]
+                while seq.size(1) < 24:
+                    nxt = teacher(seq, use_cache=False).logits[:, -1].argmax(-1, keepdim=True)
+                    seq = torch.cat([seq, nxt], 1)
+                    if nxt.item() == tok.eos_token_id:
+                        break
+                xx[j] = seq[0]
     t = build_offline_collator()([capture_row(cap, x) for x in xx])
-    docs = torch.zeros_like(t["input_ids"])
+    docs = torch.zeros_like(t["input_ids"]).masked_fill(~t["attention_mask"].bool(), -1)
     t["loss_mask"] = observed_loss_mask(docs, t["loss_mask"])
     pairs.append(
         (
@@ -247,12 +267,13 @@ def case(row, length):
 
 
 @torch.no_grad()
-def score(model, c):
+def score(model, c, *, force_tokens=False):
     _, length, aux, seq = c
     if int(seq[0, length]) == tok.eos_token_id:
-        return 0
+        return [] if force_tokens else 0
     state = model.project_hidden_states(aux)
     count = 0
+    hits = []
     for j in range(3):
         inputs = seq[:, 1 : length + 1 + j]
         res = model.backbone(
@@ -263,13 +284,15 @@ def score(model, c):
             torch.arange(inputs.size(1))[None],
         )
         guess = int(model.compute_logits(res[:, -1]).argmax(-1))
-        if guess != int(seq[0, length + 1 + j]):
+        actual = int(seq[0, length + 1 + j])
+        hits.append(guess == actual)
+        if not force_tokens and guess != actual:
             break
         count += 1
-        if guess == tok.eos_token_id:
+        if actual == tok.eos_token_id:
             break
         state = torch.cat([state, res[:, -1:]], 1)
-    return count
+    return hits if force_tokens else count
 
 
 cases = [case(row, length) for row in cal for length in [8, 12, 16, 20]]
@@ -287,6 +310,18 @@ for i in range(96):
         print("TTT", i + 1, tails, [sum(r[1] >= j for r in values) for j in (1, 2, 3)])
         if tails >= 2:
             break
+
+if mode != "narrow":
+    if tails < 2:
+        familiar = [(r["id"], score(draft, case(r, length))) for r in train[:16]
+                    for length in (8, 12, 16, 20)]
+        print("familiar", len({rid for rid, n in familiar if n >= 2}),
+              [sum(n >= j for _, n in familiar) for j in (1, 2, 3)])
+        if mode == "full-greedy":
+            hits = [score(draft, c, force_tokens=True) for c in cases]
+            print("forced hits / eligible", [(sum(row[j] for row in hits if len(row) > j),
+                                              sum(len(row) > j for row in hits)) for j in range(3)])
+    sys.exit(0)
 
 # The diagnostic below never updates the target and reads only calibration inputs.
 original = teacher.model.layers
@@ -317,10 +352,30 @@ with torch.no_grad():
 
 </details>
 
+## Does full width or a greedy training path help?
+
+The native EAGLE3 baseline still missed the requirement: two consecutive matches in **two distinct calibration documents**. We kept the 48 training paragraphs, 16 calibration paragraphs, four prefix lengths, seed, optimizer and update budgets from the screen above. Both full-width runs used the original frozen 576-wide token embeddings and readout, with an identity block for the final teacher tap. Changing width also changes capacity and initialization.
+
+| Training sequence | Updates | Prefixes reaching proposal 1 / 2 / 3 (out of 64) | Documents reaching proposal 2 |
+| --- | ---: | --- | ---: |
+| Natural text | 48 | 9 / 0 / 0 | 0 |
+| Natural text | 96 | 9 / 0 / 0 | 0 |
+| Target-greedy continuation | 48 | 5 / 0 / 0 | 0 |
+| Target-greedy continuation | 96 | 14 / 1 / 0 | 1 |
+
+For the greedy runs, keep the first 12 natural training tokens and let the frozen target complete each row to 24 tokens or EOS. All 48 rows reached length 24. Calibration always uses natural prefixes followed by target-greedy continuations.
+
+- On the first 16 **training** paragraphs, the same screen after 96 updates gave 11 / 0 / 0 for natural text and 8 / 1 / 0 for greedy continuations. Familiar contexts did not remove the shortage of second matches.
+- As a diagnostic, continue with the target token even after a wrong proposal. The greedy-trained model then matched 14 / 7 / 4 tokens in positions 1 / 2 / 3, each out of 64 eligible positions. Only one second-position match followed a correct first proposal. These forced counts do not measure speculative acceptance.
+
+To reproduce, run the calibration block above once per full-width mode: `python calibration.py MODEL_DIR TRAIN_PARQUET full-natural` and `python calibration.py MODEL_DIR TRAIN_PARQUET full-greedy`. Omit the mode to reproduce the earlier 96-wide experiment.
+
+No new HSM arm, fresh validation, CUDA or serving test ran. Next compare more distinct training paragraphs against repeated passes at the same number of updates and tokens. Keep the calibration requirement fixed; run the paired HSM comparison on fresh validation only if the native baseline qualifies.
+
 ## Sources
 
 - [Paper, section 4.4](https://arxiv.org/html/2611.34092v1)
 - [ModelOpt EAGLE implementation](https://github.com/NVIDIA/Model-Optimizer/blob/27a504479bc0a615fadade6e8a9759041d778f0b/modelopt/torch/speculative/plugins/hf_eagle.py#L819), Apache-2.0.
 - [Megatron-LM implementation](https://github.com/NVIDIA/Megatron-LM/blob/af8eef5e3e3fc3698b062162ca7356f825c99c8f/megatron/core/transformer/multi_token_prediction.py#L107), BSD three-clause terms for this file.
 
-The core prototype and default unit tests use no external weights. The optional local-target trace and matched check used the pinned pretrained target above. The arXiv submission history was rechecked on December 3, 2026: v1 (November 25) was still the latest version.
+The core prototype and default unit tests use no external weights. The optional local-target trace and matched check used the pinned pretrained target above. The arXiv submission history was rechecked on December 7, 2026: v1 (November 25) was still the latest version.
