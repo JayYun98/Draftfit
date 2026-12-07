@@ -176,3 +176,13 @@ author notice to preserve its original contents.
 ## REAL loss reference
 
 See the [REAL source notice](papers/real/NOTICE.md) and [Apache-2.0 license](papers/real/REAL_LICENSE).
+
+## Looped Qwen4 MLX helper
+
+Copyright 2026 Jason Titus. The Short Budget runner uses the [LoopedQwen Next
+MLX sidecar helper](https://github.com/jasontitus/loopedqwen-next/blob/8288d80a2ae6c81ce73a7fc45cfa6f6723b5f2fe/src/looped_qwen_next/mlx_sidecar.py).
+The vendored copy is formatted by the repository hooks. See the [retained MIT
+license](experiments/qwen4_recurrent_depth/release/LICENSE-titus).
+
+The learned Titus T=2 and T=3 sidecars are not included in this repository or
+wheel. The runner retrieves them from their pinned public Hugging Face revision.
