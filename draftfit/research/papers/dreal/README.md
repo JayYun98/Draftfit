@@ -1,6 +1,6 @@
 # D-REAL: checking the gradient on draft-sampled prefixes
 
-**Blocked investigation.** Draftfit has no D-REAL training recipe. Two CPU checks cover the gradient on enumerated trees and one draft-sampled block from a small language model. The second check uses an independent harness; replay through Draftfit capture and training remains open.
+**Blocked investigation.** Draftfit has no D-REAL training recipe. CPU checks cover the gradient on enumerated trees, a small pretrained draft, and a [native offline capture replay](#what-survives-the-offline-training-loader). A registered trainer that consumes rollout metadata remains open.
 
 [Find papers by task](../README.md) · [Verification index](../../README.md)
 
@@ -89,7 +89,7 @@ The [runnable CPU example](#reproduce-the-model-replay) uses a four-layer draft 
 
 One SGD update changed a normalization weight by up to 7.58e-5. Replay rejected the updated snapshot and a changed anchor. This is a consistency check on one block. It does not estimate expected acceptance or compare training methods.
 
-**Next gate:** repeat the stored-vs-replayed checks in a Draftfit capture/trainer round trip with unequal block lengths. Require agreement on sampled-prefix teacher rows, sampled-token log probabilities and proposal masks. Cover EOS, padding and a verifier bonus before measuring held-out acceptance. The example has no native capture, GPU training or serving path.
+The pretrained example has no native capture, GPU training or serving path. The [offline loader check](#what-survives-the-offline-training-loader) below isolates the storage and alignment questions on tiny random models.
 
 ## Reproduce the model replay
 
@@ -245,6 +245,307 @@ The gradient reference expands the product rule for each earlier sampled positio
 
 The capture contains proposals only. The model did not sample EOS; an explicit list checks the truncation rule separately. This example does not test Draftfit serialization, padded batches, or a verifier bonus.
 
+## What survives the offline training loader?
+
+The normal EAGLE3 loader keeps the token IDs and target features. It does not keep the draft snapshot, proposal mask or sampling log probabilities. Its loss mask cannot identify a verifier bonus. This CPU example joins a separate rollout record to each loaded sample using the digest of its capture file. It checks the frozen draft snapshot and exact token sequence before using the record.
+
+Three-layer random Llama models supplied the draft and target. The fixture searches fixed seeds for the specified verifier outcomes. It exercises boundaries; the selected paths cannot estimate expected acceptance. For the optimizer check, the target accepted every sampled proposal on two unequal rows:
+
+| Stored proposals | Committed suffix after the proposals | What the objective scored |
+| --- | --- | --- |
+| 1, 3, 2 (sampled EOS) | None | All three proposals, including EOS |
+| 0, 9, 0, 16 | Target bonus 10 | Four proposals; the bonus and padding contributed nothing |
+
+The program captures real target features, writes two local checkpoint files, saves and reloads the draft, and reverses the file references. Draftfit's EAGLE3 reader, normalizer and collator then build a padded `TrainBatch`. The research loss runs **after** batch assembly. Full teacher log distributions and stored sampled-token draft log probabilities differed from serial replay by at most 2.39e-7. The gradient of the final normalization weight differed by 5.59e-9. One update changed the snapshot. Swapped records, a stale snapshot and a mask selecting a non-proposal were rejected for each row.
+
+A separate rejection control sampled draft IDs 14, 5, 13, 12. The verifier accepted 14 and 5, rejected 13, and sampled correction 6 from the positive residual. Replaying all four draft-prefix teacher rows from capture matched serial scoring within 2.39e-7. Substituting the committed prefix ending in 6 for the proposal prefix ending in 13 changed the next log distribution by up to 0.250741. The correction belongs to the committed stream, not the draft-sampled trajectory.
+
+**Still blocked:** this standalone join does not teach a registered Draftfit trainer how to store rollout metadata, resume it or score packed documents. Next run the same two rows through a training checkpoint and restart, then compare the next loss, gradient and updated weights to an uninterrupted run. Reject a mismatched capture or sampling snapshot before updating. No held-out quality, GPU training or serving result.
+
+<details>
+<summary>Reproduce the offline CPU check</summary>
+
+In the Draftfit CPU environment, save this block as `native_replay.py` and run `python native_replay.py`. No model download is needed. The recorded environment used Python 3.12.8, PyTorch 2.11.0 and Transformers 5.12.1. ID 2 is EOS for this fixture; ID 0 is a valid proposal, so padding must be identified by position.
+
+```python
+"""Two local random Llamas; no download or server. Run with assertions enabled."""
+
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+
+if not __debug__:
+    raise SystemExit("Run without -O or -OO; this experiment requires assertions.")
+
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+from draftfit.algorithms.builtin import builtin_algorithm_registry
+from draftfit.offline_capture.transformers import OfflineTransformersCapture
+from draftfit.runtime.data_plane.feature_dataloader import FeatureDataLoader
+from draftfit.runtime.data_plane.feature_store import LocalFeatureStore
+
+torch.set_num_threads(1)
+torch.manual_seed(37)
+K, EOS = 4, 2
+cfg = LlamaConfig(
+    vocab_size=17,
+    hidden_size=32,
+    intermediate_size=64,
+    num_hidden_layers=3,
+    num_attention_heads=4,
+    num_key_value_heads=2,
+    eos_token_id=EOS,
+)
+cfg._attn_implementation = "eager"
+teacher, draft = [LlamaForCausalLM(cfg).eval().requires_grad_(False) for _ in range(2)]
+
+
+def snapshot(m):
+    h = hashlib.sha256()
+    for name, p in m.named_parameters():
+        h.update(name.encode() + b"\0")
+        h.update(p.detach().contiguous().numpy().tobytes())
+    return h.hexdigest()
+
+
+def last(model, ids):
+    return model(torch.tensor([ids]), use_cache=False).logits[0, -1].log_softmax(-1)
+
+
+@torch.no_grad()
+def select(anchor, early):
+    # Select boundary coverage; these two records cannot estimate acceptance.
+    for seed in range(4096):
+        rng = torch.Generator().manual_seed(seed)
+        path, logb = [], []
+        for _ in range(K):
+            seq = anchor + path
+            q, p = last(draft, seq), last(teacher, seq)
+            t = torch.multinomial(q.exp(), 1, generator=rng).item()
+            if torch.rand((), generator=rng) >= (p[t] - q[t]).clamp_max(0).exp():
+                break  # Do not use a rejection case in these two controls.
+            path.append(t)
+            logb.append(q[t].item())
+            if t == EOS:
+                break
+        if early and path and path[-1] == EOS and len(path) < K:
+            bonus = []
+        elif not early and len(path) == K and EOS not in path:
+            bonus = torch.multinomial(
+                last(teacher, anchor + path).exp(), 1, generator=rng
+            ).tolist()
+        else:
+            continue
+        return dict(anchor=anchor, path=path, logb=logb, bonus=bonus, seed=seed)
+    raise RuntimeError("Missing coverage")
+
+
+def bind(record, filehash, modelhash, ids, mask):
+    a, path, bonus = (record[k] for k in ("anchor", "path", "bonus"))
+    if (
+        record["capture"] != filehash
+        or record["snapshot"] != modelhash
+        or ids != a + path + bonus
+        or len(record["logb"]) != len(path)
+        or mask != [False] * len(a) + [True] * len(path) + [False] * len(bonus)
+    ):
+        raise ValueError("Capture, snapshot, tokens or mask mismatch")
+
+
+def objective(lp, lq, ids, stored):
+    p, q = lp.double().exp(), lq.double().exp()
+    overlap = torch.minimum(p, q)
+    ratio = overlap[torch.arange(len(ids)), ids] / stored.double().exp()
+    return (
+        overlap.sum(-1) * torch.cat([ratio.new_ones(1), ratio[:-1]]).cumprod(0)
+    ).sum()
+
+
+@torch.no_grad()
+def rejection_control(capture):
+    a = [1, 4, 6]
+    for seed in range(4096):
+        rng = torch.Generator().manual_seed(seed)
+        path, qs = [], []
+        for _ in range(K):
+            q = last(draft, a + path).exp()
+            path.append(torch.multinomial(q, 1, generator=rng).item())
+            qs.append(q)
+            if path[-1] == EOS:
+                break
+        if len(path) != K or EOS in path:
+            continue
+        for j, (token, q) in enumerate(zip(path, qs)):
+            p = last(teacher, a + path[:j]).exp()
+            if torch.rand((), generator=rng) < (p[token] / q[token]).clamp_max(1):
+                continue
+            residual = (p - q).clamp_min(0)
+            correct = torch.multinomial(residual, 1, generator=rng).item()
+            if j == K - 1 or correct == EOS:
+                break
+            assert correct != token
+            committed = a + path[:j] + [correct]
+
+            def logrows(seq):
+                ids = torch.tensor([seq])
+                ones = torch.ones_like(ids)
+                rec = capture.capture(
+                    input_ids=ids, attention_mask=ones, loss_mask=ones
+                )
+                return teacher.lm_head(rec.last_hidden_states[0]).log_softmax(-1)
+
+            replay = logrows(a + path)[len(a) - 1 : len(a) - 1 + K]
+            serial = torch.stack([last(teacher, a + path[:t]) for t in range(K)])
+            err = (replay - serial).abs().max().item()
+            wrong = (replay[j + 1] - logrows(committed)[-1]).abs().max().item()
+            assert err < 1e-5 and wrong > 1e-3
+            return dict(
+                seed=seed,
+                proposals=path,
+                rejected_index=j,
+                correction=correct,
+                committed_after_anchor=committed[len(a) :],
+                teacher_error=err,
+                committed_branch_error=wrong,
+            )
+    raise RuntimeError("Missing early rejection")
+
+
+def run(root):
+    features = root / "features"
+    features.mkdir()
+    provider = builtin_algorithm_registry().resolve("eagle3").providers.offline[0]
+    capture = OfflineTransformersCapture(teacher)
+    capture.set_capture_layers([0, 1, 2])
+    modelhash = snapshot(draft)
+    draft.save_pretrained(root / "draft")
+    records = [select([1, 3], True), select([1, 7, 9], False)]
+    for i, rec in enumerate(records):
+        ids = torch.tensor([rec["anchor"] + rec["path"] + rec["bonus"]])
+        ones = torch.ones_like(ids)
+        result = capture.capture(input_ids=ids, attention_mask=ones, loss_mask=ones)
+        raw = provider.capture_layout.materialize(
+            dict(
+                input_ids=ids[0],
+                loss_mask=ones[0],
+                aux_hidden_states=result.hidden_states,
+                last_hidden_states=result.last_hidden_states,
+            )
+        )
+        fn = features / f"{i}.ckpt"
+        torch.save(raw, fn)
+        rec.update(
+            capture=hashlib.sha256(fn.read_bytes()).hexdigest(), snapshot=modelhash
+        )
+        (root / (rec["capture"] + ".json")).write_text(json.dumps(rec))
+
+    m = LlamaForCausalLM.from_pretrained(
+        root / "draft", attn_implementation="eager"
+    ).eval()
+    m.requires_grad_(False)
+    weight = m.model.norm.weight.requires_grad_(True)
+    replayhash = snapshot(m)
+    assert replayhash == modelhash
+    refs = provider.build_reader(
+        str(features), run_id="replay", ttt_length=1, max_len=32
+    ).read()[::-1]
+    keys = {
+        r.sample_id: hashlib.sha256(
+            Path(r.feature_store_uri.removeprefix("file://")).read_bytes()
+        ).hexdigest()
+        for r in refs
+    }
+    loader = FeatureDataLoader(
+        LocalFeatureStore(),
+        refs=refs,
+        batch_size=2,
+        strategy="eagle3",
+        device="cpu",
+        gc_interval_s=None,
+        per_sample_transform=provider.build_normalizer(max_len=32),
+        collate_fn=provider.build_collator(),
+    )
+    try:
+        (batch,) = list(loader)
+    finally:
+        loader.close()
+    t = batch.tensors
+    assert not {"proposal_logq", "proposal_mask", "draft_snapshot"}.intersection(t)
+    assert batch.sample_ids == [r.sample_id for r in refs]
+    qbatch = m(
+        t["input_ids"], attention_mask=t["attention_mask"], use_cache=False
+    ).logits.log_softmax(-1)
+    pbatch = teacher.lm_head(t["target"]).log_softmax(-1)
+    left, right, teacher_errors, draft_errors, failures = [], [], [], [], []
+    for i, sid in enumerate(batch.sample_ids):
+        digest = keys[sid]
+        rec = json.loads((root / (digest + ".json")).read_text())
+        a, path, bonus = (rec[k] for k in ("anchor", "path", "bonus"))
+        valid = t["attention_mask"][i].bool()
+        seq = t["input_ids"][i, valid].tolist()
+        mask = torch.zeros_like(valid)
+        mask[len(a) : len(a) + len(path)] = True
+        assert not (mask & ~valid).any()
+        bind(rec, digest, replayhash, seq, mask[valid].tolist())
+        wrong = mask.clone()
+        wrong[len(a) + len(path) if bonus else len(a) - 1] = True
+        for label, args in [
+            ("wrong row", (records[i], digest, replayhash, seq, mask[valid].tolist())),
+            ("wrong snapshot", (rec, digest, "stale", seq, mask[valid].tolist())),
+            ("wrong mask", (rec, digest, replayhash, seq, wrong[valid].tolist())),
+        ]:
+            try:
+                bind(*args)
+            except ValueError:
+                failures.append(label)
+            else:
+                raise AssertionError(label)
+        pos = mask.nonzero().flatten() - 1
+        ids = torch.tensor(path)
+        stored = torch.tensor(rec["logb"])
+        ps = torch.stack([last(teacher, a + path[:j]) for j in range(len(path))])
+        qs = torch.stack([last(m, a + path[:j]) for j in range(len(path))])
+        teacher_errors.append((pbatch[i, pos] - ps).abs().max().item())
+        draft_errors.append(
+            (qbatch[i, pos].gather(1, ids[:, None])[:, 0] - stored).abs().max().item()
+        )
+        left.append(objective(pbatch[i, pos], qbatch[i, pos], ids, stored))
+        right.append(objective(ps, qs, ids, stored))
+    # Fixed proposal budget, not the number of realized non-EOS-suffix tokens.
+    loss = 1 - sum(left) / (2 * K)
+    oracle = 1 - sum(right) / (2 * K)
+    (g,) = torch.autograd.grad(loss, weight)
+    (ref,) = torch.autograd.grad(oracle, weight)
+    torch.testing.assert_close(loss, oracle, atol=1e-5, rtol=1e-4)
+    torch.testing.assert_close(g, ref, atol=1e-5, rtol=1e-4)
+    assert max(teacher_errors + draft_errors) < 1e-5 and len(failures) == 6
+    with torch.no_grad():
+        weight.add_(g, alpha=-0.1)
+    assert g.isfinite().all() and snapshot(m) != replayhash
+    print(
+        json.dumps(
+            dict(
+                paths=[r["path"] for r in records],
+                bonus=[r["bonus"] for r in records],
+                lengths=t["attention_mask"].sum(1).tolist(),
+                teacher_error=max(teacher_errors),
+                logb_error=max(draft_errors),
+                grad_error=(g - ref).abs().max().item(),
+                loss=loss.item(),
+                rejected=failures,
+                rejection=rejection_control(capture),
+            )
+        )
+    )
+
+
+with tempfile.TemporaryDirectory() as directory:
+    run(Path(directory))
+```
+
+</details>
+
 ## Source and license
 
-On December 3, 2026, the [arXiv submission history](https://arxiv.org/abs/2611.10432) listed only v1 (November 7), with no withdrawal notice. The record links the [arXiv non-exclusive distribution license](https://arxiv.org/licenses/nonexclusive-distrib/1.0/) for the article. The abstract, paper links and GitHub repository searches by ID and method did not identify an author-linked D-REAL implementation or checkpoint. Its code revision and code license remain unverified. The fixture above uses an independent calculation.
+On December 8, 2026, the [arXiv submission history](https://arxiv.org/abs/2611.10432) listed only v1 (November 7), with no withdrawal notice. The record links the [arXiv non-exclusive distribution license](https://arxiv.org/licenses/nonexclusive-distrib/1.0/) for the article. The abstract, paper links and GitHub repository searches by ID and method did not identify an author-linked D-REAL implementation or checkpoint. Its code revision and code license remain unverified. The fixture above uses an independent calculation.
