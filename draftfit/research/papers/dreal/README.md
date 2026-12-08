@@ -35,6 +35,10 @@ This smaller fixture needs only Python 3. It perturbs the root logit and uses ce
 python3 - <<'PY'
 from math import exp, log
 
+if not __debug__:
+    raise SystemExit("Run without -O or -OO; these checks require assertions.")
+
+
 p = (0.4, 0.6, 0.3)  # P(token 0) at root, after 0, after 1
 b = (0.7, 0.3)       # frozen root proposal; children stay fixed
 children = ((0.25, 0.75), (0.6, 0.4))
@@ -102,6 +106,9 @@ Save the following block as `replay.py` and run `python replay.py`. The recorded
 
 ```python
 """CPU reproduction with locally cached SmolLM2-135M; no network or service."""
+if not __debug__:
+    raise SystemExit("Run without -O or -OO; these checks require assertions.")
+
 import hashlib
 import json
 import os
@@ -247,7 +254,7 @@ The capture contains proposals only. The model did not sample EOS; an explicit l
 
 ## What survives the offline training loader?
 
-The normal EAGLE3 loader keeps the token IDs and target features. It does not keep the draft snapshot, proposal mask or sampling log probabilities. Its loss mask cannot identify a verifier bonus. This CPU example joins a separate rollout record to each loaded sample using the digest of its capture file. It checks the frozen draft snapshot and exact token sequence before using the record.
+The normal EAGLE3 loader keeps the token IDs and target features. It does not keep the draft snapshot, proposal mask or sampling log probabilities. Its loss mask cannot identify a verifier bonus. This CPU example joins a separate rollout record to each loaded sample using the digest of its capture file. The capture also stores a digest of the original anchor, proposal IDs, sampling log probabilities, bonus, seed and draft snapshot. Replay checks both digests against the unchanged capture before using the record. This binds the boundaries even when two splits have the same concatenated token IDs.
 
 Three-layer random Llama models supplied the draft and target. The fixture searches fixed seeds for the specified verifier outcomes. It exercises boundaries; the selected paths cannot estimate expected acceptance. For the optimizer check, the target accepted every sampled proposal on two unequal rows:
 
@@ -256,7 +263,7 @@ Three-layer random Llama models supplied the draft and target. The fixture searc
 | 1, 3, 2 (sampled EOS) | None | All three proposals, including EOS |
 | 0, 9, 0, 16 | Target bonus 10 | Four proposals; the bonus and padding contributed nothing |
 
-The program captures real target features, writes two local checkpoint files, saves and reloads the draft, and reverses the file references. Draftfit's EAGLE3 reader, normalizer and collator then build a padded `TrainBatch`. The research loss runs **after** batch assembly. Full teacher log distributions and stored sampled-token draft log probabilities differed from serial replay by at most 2.39e-7. The gradient of the final normalization weight differed by 5.59e-9. One update changed the snapshot. Swapped records, a stale snapshot and a mask selecting a non-proposal were rejected for each row.
+The program captures real target features, writes two local checkpoint files, saves and reloads the draft, and reverses the file references. Draftfit's EAGLE3 reader, normalizer and collator then build a padded `TrainBatch`. The research loss runs **after** batch assembly. Full teacher log distributions and stored sampled-token draft log probabilities differed from serial replay by at most 2.39e-7. The gradient of the final normalization weight differed by 5.59e-9. One update changed the snapshot. For each row, replay rejected four controls: swapped records, a stale snapshot, a mask selecting a non-proposal, and a record that moved the first proposal into the anchor without changing any input ID.
 
 A separate rejection control sampled draft IDs 14, 5, 13, 12. The verifier accepted 14 and 5, rejected 13, and sampled correction 6 from the positive residual. Replaying all four draft-prefix teacher rows from capture matched serial scoring within 2.39e-7. Substituting the committed prefix ending in 6 for the proposal prefix ending in 13 changed the next log distribution by up to 0.250741. The correction belongs to the committed stream, not the draft-sampled trajectory.
 
@@ -341,10 +348,19 @@ def select(anchor, early):
     raise RuntimeError("Missing coverage")
 
 
-def bind(record, filehash, modelhash, ids, mask):
+def rollout_hash(record):
+    fields = {
+        k: record[k] for k in ("anchor", "path", "bonus", "logb", "seed", "snapshot")
+    }
+    encoded = json.dumps(fields, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def bind(record, filehash, modelhash, ids, mask, trusted):
     a, path, bonus = (record[k] for k in ("anchor", "path", "bonus"))
     if (
-        record["capture"] != filehash
+        rollout_hash(record) != trusted
+        or record["capture"] != filehash
         or record["snapshot"] != modelhash
         or ids != a + path + bonus
         or len(record["logb"]) != len(path)
@@ -434,10 +450,10 @@ def run(root):
             )
         )
         fn = features / f"{i}.ckpt"
+        rec["snapshot"] = modelhash
+        raw["rollout_sha256"] = rollout_hash(rec)
         torch.save(raw, fn)
-        rec.update(
-            capture=hashlib.sha256(fn.read_bytes()).hexdigest(), snapshot=modelhash
-        )
+        rec["capture"] = hashlib.sha256(fn.read_bytes()).hexdigest()
         (root / (rec["capture"] + ".json")).write_text(json.dumps(rec))
 
     m = LlamaForCausalLM.from_pretrained(
@@ -450,12 +466,13 @@ def run(root):
     refs = provider.build_reader(
         str(features), run_id="replay", ttt_length=1, max_len=32
     ).read()[::-1]
-    keys = {
-        r.sample_id: hashlib.sha256(
-            Path(r.feature_store_uri.removeprefix("file://")).read_bytes()
-        ).hexdigest()
-        for r in refs
-    }
+    keys = {}
+    for r in refs:
+        file = Path(r.feature_store_uri.removeprefix("file://"))
+        keys[r.sample_id] = (
+            hashlib.sha256(file.read_bytes()).hexdigest(),
+            torch.load(file, weights_only=True)["rollout_sha256"],
+        )
     loader = FeatureDataLoader(
         LocalFeatureStore(),
         refs=refs,
@@ -479,7 +496,7 @@ def run(root):
     pbatch = teacher.lm_head(t["target"]).log_softmax(-1)
     left, right, teacher_errors, draft_errors, failures = [], [], [], [], []
     for i, sid in enumerate(batch.sample_ids):
-        digest = keys[sid]
+        digest, trusted = keys[sid]
         rec = json.loads((root / (digest + ".json")).read_text())
         a, path, bonus = (rec[k] for k in ("anchor", "path", "bonus"))
         valid = t["attention_mask"][i].bool()
@@ -487,16 +504,23 @@ def run(root):
         mask = torch.zeros_like(valid)
         mask[len(a) : len(a) + len(path)] = True
         assert not (mask & ~valid).any()
-        bind(rec, digest, replayhash, seq, mask[valid].tolist())
+        bind(rec, digest, replayhash, seq, mask[valid].tolist(), trusted)
         wrong = mask.clone()
         wrong[len(a) + len(path) if bonus else len(a) - 1] = True
+        shifted = dict(rec, anchor=a + path[:1], path=path[1:], logb=rec["logb"][1:])
+        shifted_mask = mask.clone()
+        shifted_mask[len(a)] = False
         for label, args in [
+            (
+                "same IDs, shifted boundary",
+                (shifted, digest, replayhash, seq, shifted_mask[valid].tolist()),
+            ),
             ("wrong row", (records[i], digest, replayhash, seq, mask[valid].tolist())),
             ("wrong snapshot", (rec, digest, "stale", seq, mask[valid].tolist())),
             ("wrong mask", (rec, digest, replayhash, seq, wrong[valid].tolist())),
         ]:
             try:
-                bind(*args)
+                bind(*args, trusted)
             except ValueError:
                 failures.append(label)
             else:
@@ -519,7 +543,7 @@ def run(root):
     (ref,) = torch.autograd.grad(oracle, weight)
     torch.testing.assert_close(loss, oracle, atol=1e-5, rtol=1e-4)
     torch.testing.assert_close(g, ref, atol=1e-5, rtol=1e-4)
-    assert max(teacher_errors + draft_errors) < 1e-5 and len(failures) == 6
+    assert max(teacher_errors + draft_errors) < 1e-5 and len(failures) == 8
     with torch.no_grad():
         weight.add_(g, alpha=-0.1)
     assert g.isfinite().all() and snapshot(m) != replayhash
