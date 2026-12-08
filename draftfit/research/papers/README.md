@@ -8,6 +8,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | --- | --- |
 | Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [Osprey](osprey/README.md) |
 | Propose tokens from verified history | [NgramRL](ngramrl/README.md), [SpecMem](specmem/README.md), [session lookup](session_lookup/README.md) |
+| Check narrow draft widths and vocabulary head folding | [NarrowSpec (CPU serialization check)](narrowspec/README.md) |
 | Check how a drafter combines target features | [DNeo shared MoFA router (CPU investigation)](dneo/README.md), [DynaDFlash token gate (CPU investigation)](dynadflash/README.md) |
 | Propose tokens from a corpus-trained memory | [Olifant (published-base CPU check)](olifant/README.md) |
 | Generate and filter draft trees | [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
