@@ -24,14 +24,17 @@ The public [Qwen3-4B target](https://huggingface.co/Qwen/Qwen3-4B/tree/1cfa9a720
 
 ## Reproduce from the installed wheel
 
-From this checkout, prepare the [locked CPU environment and wheel](../../../../docs/ENVIRONMENT.md#cpu-preparation-and-contributor-checks). Activate that environment. In an empty directory, run the commands below. Allow about 10 GB for model downloads and enough RAM for both models and FP32 projections; the recorded machine had 64 GiB. No tokenizer, private prompt, GPU or remote model code is needed. The two pinned selector modules are executed locally after SHA-256 verification.
+From this checkout, prepare the [locked CPU environment and wheel](https://github.com/JayYun98/Draftfit/blob/1d7484841f917654b7deb73044e87f2c1af6c8b1/docs/ENVIRONMENT.md#cpu-preparation-and-contributor-checks). Activate that environment. In an empty directory, run the commands below. Allow about 10 GB for model downloads and enough RAM for both models and FP32 projections; the recorded machine had 64 GiB. No tokenizer, private prompt, GPU or remote model code is needed. The two pinned selector modules are executed locally after SHA-256 verification.
 
 ```sh
 set -eu
-target=$(hf download Qwen/Qwen3-4B --revision 1cfa9a7208912126459214e8b04321603b3df60c \
-  --include config.json model.safetensors.index.json 'model-*.safetensors')
-draft=$(hf download z-lab/Qwen3-4B-DFlash-b16 --revision b74e3a329c4d963783143b1e970d95b002be72bd \
-  --include config.json model.safetensors)
+snapshot() {
+  python -c 'from huggingface_hub import snapshot_download as get; import sys; print(get(sys.argv[1], revision=sys.argv[2], allow_patterns=sys.argv[3:]))' "$@"
+}
+target=$(snapshot Qwen/Qwen3-4B 1cfa9a7208912126459214e8b04321603b3df60c \
+  config.json model.safetensors.index.json 'model-*.safetensors')
+draft=$(snapshot z-lab/Qwen3-4B-DFlash-b16 b74e3a329c4d963783143b1e970d95b002be72bd \
+  config.json model.safetensors)
 src=https://raw.githubusercontent.com/MohammadMahdi1375/speculators/68ca545434a6345edc6cd60b92ec7a0c0959ecaa
 mkdir -p author
 for name in selector_v2.py compiled_selector.py; do
