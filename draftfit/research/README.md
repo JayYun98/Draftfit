@@ -4,6 +4,9 @@ Choose an experiment below. Each guide reports what was tested. Blocked investig
 
 Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -m draftfit.research.tests.cpu`. For a runnable example, pick a [recipe](../../examples/configs/research/README.md) and run `python -m draftfit.research -c <recipe.yaml> --plan`. Platform experiments use the commands in their own guides.
 
+For source checkout data preparation and changed-target comparisons, see the
+[dataset recipes](../../scripts/datasets/README.md).
+
 ## Paper methods and measurements
 
 | Research | Verification evidence | Limit or open question |

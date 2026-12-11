@@ -456,6 +456,12 @@ For a disaggregated offline resume, reuse the same manifest, feature store, and
 run id, then invoke `draftfit train -c run.yaml --role consumer` with the
 checkpoint override; the producer never accepts a resume checkpoint.
 
+If the original run used `training.max_steps` for an early stop, preserve its
+original scheduler horizon when raising the stop limit. Read the saved
+`effective_total_steps`; set `training.total_steps` explicitly if the new stop
+limit would otherwise change that horizon. Use weights-only initialization and
+a new run if you intend to change the optimizer schedule.
+
 Online disaggregated resume is intentionally consumer-only. Reuse the retained
 SQLite metadata DB, original channel/inboxes, Mooncake objects, and matching
 checkpoint; rank 0 verifies that the durable optimizer marker equals the
