@@ -1,0 +1,12 @@
+{
+  "session_id": "example-session",
+  "messages": [
+    {"role": "user", "content": "Compare the two readings."},
+    {"role": "assistant", "tool_calls": [{"id": "a", "type": "function", "function": {"name": "read", "arguments": {"sensor": 1}}}, {"id": "c", "type": "function", "function": {"name": "read", "arguments": {"sensor": 2}}}]},
+    {"role": "tool", "tool_call_id": "a", "content": "12"},
+    {"role": "assistant", "content": "The first reading is 12."},
+    {"role": "tool", "tool_call_id": "c", "content": "18"},
+    {"role": "assistant", "content": "The second reading is higher by 6."},
+    {"role": "assistant", "tool_calls": [{"id": "b", "type": "function", "function": {"name": "archive", "arguments": {}}}]}
+  ]
+}

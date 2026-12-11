@@ -1,0 +1,102 @@
+import time
+
+from fastapi.testclient import TestClient
+
+from draftfit.web.server import create_app
+
+API = "/api/trace-training"
+
+
+def login(client):
+    client.headers["x-draftfit-token"] = client.get("/api/bootstrap").json()["token"]
+
+
+def test_sources_and_schedule_survive_restart_but_execution_needs_opt_in(tmp_path):
+    data = tmp_path / "source"
+    data.mkdir()
+    state = tmp_path / "workspace"
+    app = create_app(tmp_path, state, allow_local_execution=True)
+    with TestClient(app) as client:
+        body = {"kind": "codex", "path": str(data)}
+        assert client.post(API + "/sources", json=body).status_code == 403
+        login(client)
+        source = client.post(API + "/sources", json=body).json()
+        assert client.post(API + "/sources", json=body).json() == source
+        assert (
+            client.post(API + "/sources", json={**body, "path": str(state)}).status_code
+            == 400
+        )
+        config = {"recipe": "tiny-cpu", "enabled": True, "interval_minutes": 1}
+        assert client.put(API + "/schedule", json=config).status_code == 200
+        overdue = app.state.store.get("trace_schedule", "trace_schedule")
+        overdue["next_run_at"] = time.time() - 2
+        app.state.store.put("trace_schedule", overdue)
+
+    with TestClient(create_app(tmp_path, state)) as client:
+        login(client)
+        assert client.get(API).json()["sources"] == [source]
+        assert client.get(API).json()["next_run_at"] == overdue["next_run_at"]
+        assert client.post(API + "/run").status_code == 409
+        assert not client.get(API).json()["runs"]
+
+    with TestClient(create_app(tmp_path, state, allow_local_execution=True)) as client:
+        login(client)
+        deadline = time.monotonic() + 10
+        while not client.get(API).json()["runs"] and time.monotonic() < deadline:
+            time.sleep(0.05)
+        view = client.get(API).json()
+        assert len(view["runs"]) == 1
+        assert view["next_run_at"] > time.time()
+        client.delete(API + "/sources/" + source["id"]).raise_for_status()
+        assert not client.get(API).json()["sources"]
+
+
+def test_disable_after_checkpoint_has_moved(tmp_path):
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_text("{}")
+    (base / "model.safetensors").touch()
+    with TestClient(
+        create_app(tmp_path, tmp_path / "state", allow_local_execution=True)
+    ) as client:
+        login(client)
+        client.post(
+            API + "/sources", json={"kind": "pi", "path": str(base)}
+        ).raise_for_status()
+        cfg = {
+            "enabled": True,
+            "interval_minutes": 60,
+            "recipe": "qwen3-4b-dspark",
+            "base_draft": str(base.resolve()),
+        }
+        client.put(API + "/schedule", json=cfg).raise_for_status()
+        base.rename(tmp_path / "moved")
+        client.put(API + "/schedule", json={**cfg, "enabled": False}).raise_for_status()
+        assert client.get(API).json()["next_run_at"] is None
+
+
+def test_recipe_catalog_and_existing_schedule_payloads(tmp_path):
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_text("{}")
+    (base / "model.safetensors").touch()
+    with TestClient(create_app(tmp_path, tmp_path / "state")) as client:
+        login(client)
+        catalog = client.get(API).json()["recipes"]
+        assert len(catalog) == 4
+        for entry in catalog:
+            body = {"recipe": entry["name"], "enabled": False, "interval_minutes": 7}
+            with_base = {**body, "base_draft": "base"}
+            valid, invalid = (
+                (with_base, body) if entry["requires_base_draft"] else (body, with_base)
+            )
+            assert client.put(API + "/schedule", json=invalid).status_code == 400
+            stored = client.put(API + "/schedule", json=valid)
+            stored.raise_for_status()
+            assert stored.json()["recipe"] == body["recipe"]
+            if entry["requires_base_draft"]:
+                assert stored.json()["base_draft"] == str(base)
+            assert client.get(API).json()["schedule"] == stored.json()
+        assert (
+            client.put(API + "/schedule", json={"recipe": "unknown"}).status_code == 422
+        )

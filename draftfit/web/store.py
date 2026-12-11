@@ -67,6 +67,12 @@ class Store:
             raise ValueError("Record not found.")
         return json.loads(row[0])
 
+    def delete(self, kind: str, ident: str):
+        with self.lock:
+            self.get(kind, ident)
+            self.db.execute("DELETE FROM records WHERE kind=? AND id=?", (kind, ident))
+            self.db.commit()
+
     def list(self, kind: str):
         with self.lock:
             rows = self.db.execute(

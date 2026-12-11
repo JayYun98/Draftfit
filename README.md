@@ -149,6 +149,7 @@ configuration alone cannot add an unsupported capture or serving backend.
 | Add a target or runtime | [Target extension](docs/TARGET_EXTENSION.md) · [Runtime profiles](docs/RUNTIME_PROFILES.md) |
 | Compare inference speed | [Workload evaluation](docs/PERFORMANCE_GATE.md) |
 | Plan training experiments | [Calibration](docs/CALIBRATION.md) · [Training search](docs/TRAINING_SEARCH.md) |
+| Train periodically on local agent sessions | [Trace training in the workspace](docs/WEB_WORKSPACE.md#use-the-workspace) · [Connect agents and telemetry](docs/AGENT_TRACE_COLLECTOR.md) |
 | Inspect jobs and results | [Web workspace](docs/WEB_WORKSPACE.md) · [Monitoring](docs/JOINT_MONITORING.md) |
 | Reproduce validation | [Source tools](tests/VALIDATION.md) |
 

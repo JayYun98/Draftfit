@@ -24,3 +24,12 @@ recursive-include docs/research *.md *.json
 include examples/configs/research/README.md
 include benchmarks/native/prism_capture_bridge.cpp
 include docs/specs/eagle4-minicpm.md
+include docs/AGENT_TRACE_SOURCES.md docs/AGENT_TRACE_COLLECTOR.md docs/AGENT_TRACE_GATEWAY.md
+include docs/benchmarks/agent-trace-evaluation.md docs/recipes/agent-trace-workspace-service.md docs/specs/agent-trace-training.md
+include examples/data/agent_traces/message-trace.json
+include docs/reports/agent-trace-connections.md
+include docs/reports/agent-trace-langfuse.md
+include docs/reports/agent-trace-live-evaluation.md
+include docs/reports/agent-trace-live-qwen.jsonl
+include docs/reports/agent-trace-live-tiny.jsonl
+include docs/AGENT_TRACE_REPLAY_EXPORT.md

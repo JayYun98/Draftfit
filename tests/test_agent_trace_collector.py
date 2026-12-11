@@ -1,0 +1,241 @@
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+
+MODULE = "draftfit.agent_traces.collector"
+PROMPT = [{"role": "user", "content": "hello"}]
+REPLY = {"role": "assistant", "content": "world"}
+
+
+@contextmanager
+def langfuse_fixture(pages, requests):
+    class API(BaseHTTPRequestHandler):
+        def do_GET(self):
+            target = urlsplit(self.path)
+            requests.append(
+                (target.path, parse_qs(target.query), self.headers["Authorization"])
+            )
+            status, page = pages.pop(0)
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(json.dumps(page).encode())
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), API) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+class CollectorTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.env = dict(os.environ, DRAFTFIT_PRODUCER_TOKEN="test-producer")
+
+    def test_otlp_exchange(self):
+        from draftfit.agent_traces.sources import read_calls
+
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                MODULE,
+                "serve",
+                "--port",
+                "0",
+                "--output",
+                str(self.root),
+            ],
+            env=self.env,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            endpoint = proc.stdout.readline().strip().split()[-1]
+            span = {
+                "traceId": "1" * 32,
+                "spanId": "2" * 16,
+                "name": "chat",
+                "attributes": [
+                    {"key": key, "value": {"stringValue": json.dumps(value)}}
+                    for key, value in [
+                        ("gen_ai.input.messages", PROMPT),
+                        ("gen_ai.output.messages", [REPLY]),
+                    ]
+                ],
+            }
+            batch = {"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]}
+
+            def post(
+                body, token="test-producer", path=endpoint, media="application/json"
+            ):
+                req = Request(
+                    path,
+                    data=json.dumps(body).encode(),
+                    headers={"Authorization": "Bearer " + token, "Content-Type": media},
+                )
+                try:
+                    with urlopen(req, timeout=5) as res:
+                        return res.status
+                except HTTPError as exc:
+                    return exc.code
+
+            self.assertEqual(post(batch, token="incorrect"), 401)
+            self.assertEqual(post(batch, path=endpoint.replace("traces", "logs")), 404)
+            self.assertEqual(post(batch, media="application/x-protobuf"), 415)
+            self.assertEqual(post({"resourceSpans": [None]}), 400)
+            self.assertEqual(list((self.root / "otlp").iterdir()), [])
+            self.assertEqual(post(batch), 200)
+            self.assertEqual(post(batch), 200)
+            (path,) = (self.root / "otlp").glob("*.json")
+            self.assertEqual(json.loads(path.read_bytes()), batch)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            (call,) = read_calls("otel", path)
+            self.assertEqual(call["response"]["content"], "world")
+        finally:
+            proc.terminate()
+            proc.wait(5)
+            proc.stdout.close()
+
+    def test_langfuse_cursor_recovery_and_update(self):
+        from draftfit.agent_traces.sources import read_calls
+
+        row = {
+            "id": "id/../unsafe",
+            "traceId": "trace",
+            "type": "GENERATION",
+            "input": json.dumps(PROMPT),
+            "output": json.dumps(REPLY),
+        }
+        first = (200, {"data": [row], "meta": {"cursor": "second"}})
+        last = (200, {"data": [], "meta": {}})
+        pages = [
+            first,
+            (503, {}),
+            first,
+            last,
+            (200, {"data": [{**row, "output": "changed"}], "meta": {}}),
+        ]
+        requests = []
+        with langfuse_fixture(pages, requests) as base:
+            env = dict(
+                self.env,
+                LANGFUSE_BASE_URL=base,
+                LANGFUSE_PUBLIC_KEY="public",
+                LANGFUSE_SECRET_KEY="secret",
+            )
+
+            def run():
+                return subprocess.run(
+                    [sys.executable, "-m", MODULE, "sync", "--output", str(self.root)],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                )
+
+            self.assertNotEqual(run().returncode, 0)
+            store = self.root / "langfuse"
+            self.assertFalse(list(store.glob(".checkpoint-*")))
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            (path,) = store.glob("*.json")
+            (call,) = read_calls("langfuse", path)
+            self.assertEqual(call["response"]["content"], "world")
+            (check,) = store.glob(".checkpoint-*")
+            checkpoint = check.read_text()
+            self.assertEqual(run().returncode, 0)
+        self.assertEqual(list(store.glob("*.json")), [path])
+        self.assertEqual(
+            json.loads(path.read_bytes())["observations"][0]["output"], "changed"
+        )
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path, query, auth = requests[-1]
+        self.assertEqual(path, "/api/public/v2/observations")
+        self.assertEqual(query["type"], ["GENERATION"])
+        self.assertLess(query["fromStartTime"][0], checkpoint)
+        self.assertGreater(
+            query["fromStartTime"][0], requests[0][1]["fromStartTime"][0]
+        )
+        self.assertEqual(requests[1][1]["cursor"], ["second"])
+        self.assertEqual(auth, "Basic " + base64.b64encode(b"public:secret").decode())
+
+    def test_legacy_pages_join_parent_session_and_hold_checkpoint_on_failure(self):
+        from unittest.mock import patch
+
+        from draftfit.agent_traces.collector import sync
+        from draftfit.agent_traces.sources import read_calls
+
+        def page(n, trace):
+            row = dict(
+                id="gen", traceId=trace, type="GENERATION", input=PROMPT, output=REPLY
+            )
+            return 200, {"data": [row], "meta": {"page": n, "totalPages": 2}}
+
+        def parent(trace):
+            return 200, {"id": trace, "sessionId": "shared"}
+
+        first = [(404, {}), page(1, "a/b"), parent("a/b"), page(2, "two")]
+        replies = [*first, (503, {}), *first, parent("two"), (401, {})]
+        requests = []
+        with (
+            langfuse_fixture(replies, requests) as base,
+            patch.dict(
+                os.environ,
+                LANGFUSE_BASE_URL=base,
+                LANGFUSE_PUBLIC_KEY="public",
+                LANGFUSE_SECRET_KEY="secret",
+            ),
+        ):
+            with self.assertRaises(HTTPError):
+                sync(self.root, None)
+            self.assertFalse(list(self.root.glob(".checkpoint-*")))
+            self.assertEqual(sync(self.root, None), 2)
+            calls = [
+                call
+                for p in self.root.glob("*.json")
+                for call in read_calls("langfuse", p)
+            ]
+            self.assertEqual(
+                {(c["trace_id"], c["session_id"]) for c in calls},
+                {("a/b", "shared"), ("two", "shared")},
+            )
+            (checkpoint,) = self.root.glob(".checkpoint-*")
+            before = checkpoint.read_bytes()
+            with self.assertRaises(HTTPError) as error:
+                sync(self.root, None)
+            self.assertEqual(error.exception.code, 401)
+            self.assertEqual(checkpoint.read_bytes(), before)
+        self.assertFalse(replies)
+        self.assertEqual(requests[2][0], "/api/public/traces/a%2Fb")
+        self.assertEqual(requests[1][1]["page"], ["1"])
+        self.assertEqual(requests[3][1]["page"], ["2"])
+        self.assertNotIn("fields", requests[1][1])
+        self.assertEqual(
+            requests[1][1]["fromStartTime"], requests[3][1]["fromStartTime"]
+        )
+
+    def test_refuse_shared_output(self):
+        self.root.chmod(0o755)
+        command = [sys.executable, "-m", MODULE, "serve", "--output", str(self.root)]
+        result = subprocess.run(command, capture_output=True, env=self.env, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "otlp").exists())

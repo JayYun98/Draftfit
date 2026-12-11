@@ -137,6 +137,7 @@ def _draft_config_from_dict(
                 if field in method and method[field] != payload[field]:
                     raise ValueError(f"conflicting DSpark config field {field}")
                 method[field] = payload.pop(field)
+        payload["official_dspark_format"] = "qwen3_dspark"
         method.setdefault("sample_from_anchor", True)
         method.setdefault("projector_type", "dspark")
         if method["projector_type"] != "dspark":
@@ -1131,7 +1132,7 @@ def _load_pretrained_draft_state(
         {"embed_tokens.weight", "lm_head.weight"}
         if getattr(source_config, "published_speculators_format", False) is True
         or getattr(source_config, "official_dspark_format", None)
-        == "taichu_speculators"
+        in {"taichu_speculators", "qwen3_dspark"}
         else set()
     )
     if extra_keys - allowed_extra:
@@ -1139,9 +1140,9 @@ def _load_pretrained_draft_state(
             f"warm-start checkpoint {source!r} has incompatible unexpected_keys: "
             f"{sorted(extra_keys)}"
         )
-    if (
-        extra_keys
-        and getattr(source_config, "published_speculators_format", False) is True
+    if extra_keys and (
+        getattr(source_config, "published_speculators_format", False) is True
+        or getattr(source_config, "official_dspark_format", None) == "qwen3_dspark"
     ):
         import torch
 
@@ -1161,7 +1162,9 @@ def _load_pretrained_draft_state(
             trust_remote_code=False,
             revision=getattr(draft_config, "speculators_target_revision", None),
         )
-        verify_target_copies(source, target_parts, cache_dir=cache_dir)
+        verify_target_copies(
+            source, target_parts, cache_dir=cache_dir, expected_keys=extra_keys
+        )
         del target_parts
     for field in ("mismatched_keys", "error_msgs"):
         if loading_info.get(field):
