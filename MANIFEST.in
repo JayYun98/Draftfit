@@ -20,7 +20,7 @@ include draftfit/offline_capture/PRISM_RUNTIME_LICENSE draftfit/research/README.
 recursive-include draftfit/research/papers README.md NOTICE.md *LICENSE *NOTICE
 prune draftfit/research/tests
 recursive-include draftfit/research/experiments README.md
-recursive-include docs/research *.md *.json
+recursive-include docs/research *.md *.json *.csv
 include examples/configs/research/README.md
 include benchmarks/native/prism_capture_bridge.cpp
 include docs/specs/eagle4-minicpm.md
