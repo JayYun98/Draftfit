@@ -61,9 +61,11 @@ class DRealTests(unittest.TestCase):
         draft = binary_rows([[0.7, 0.3], [0.4, float("nan")]]).log().requires_grad_()
         target = binary_rows([[0.4, 0.6], [0.5, 0.8]]).log().requires_grad_()
         behavior = 0.70003
-        stored = torch.tensor(
-            [[behavior, 0.7], [0.4, float("nan")]], dtype=torch.float64
-        ).log().requires_grad_()
+        stored = (
+            torch.tensor([[behavior, 0.7], [0.4, float("nan")]], dtype=torch.float64)
+            .log()
+            .requires_grad_()
+        )
         loss = dreal_loss(
             draft,
             target,

@@ -1,8 +1,34 @@
 # D-REAL training on draft-sampled prefixes
 
-Use the [PyTorch loss and sampler](method.py) directly from Python. The [training probe](probe.py) runs without model files. Draftfit has no registered D-REAL recipe or checkpoint format for rollout metadata.
+Use the [research recipe](../../../../examples/configs/research/dreal-train.yaml) to train a local causal draft with a frozen teacher.
+The [PyTorch loss and sampler](method.py) also work independently. The [training probe](probe.py) runs without model files.
 
 [Find papers by task](../README.md) · [Verification index](../../README.md)
+
+## Train and resume on CPU
+
+Use the [two pinned SmolLM2 snapshots](../draft_calibration/README.md#run-the-experiment).
+The example uses two short token sequences to check the update, not to estimate quality.
+Replace `anchors` with lists of unpadded token IDs from your shared tokenizer for your own run.
+Every update uses all anchors once. The trainer scores one anchor at a time and averages the losses.
+It loads local safetensors in FP32, freezes the target and updates the full draft with AdamW.
+
+```sh
+python -m draftfit.research -c examples/configs/research/dreal-train.yaml --plan
+python -m draftfit.research -c examples/configs/research/dreal-train.yaml
+python -m draftfit.research -c examples/configs/research/dreal-train.yaml \
+  resume_from=outputs/research-dreal steps=4 output_dir=outputs/research-dreal-resumed
+```
+
+Use a new output directory for each run. `steps` is the absolute endpoint.
+The second run performs updates 3 and 4. Keep the same CPU runtime, thread count, models and input order.
+Inspect `result.json` for losses, gradient norms and the digest of `training.pt`.
+The checkpoint contains the draft, optimizer and next draft paths, including token IDs, sampled log probabilities and EOS masks.
+The trainer checks the file digest and input identities, then regenerates the pending paths before it updates the draft.
+The frozen teacher scores those draft paths directly. No verifier bonus or corrective token enters the loss.
+
+This is a standalone research trainer for causal language models. It does not load DSpark or DFlash2 blocks,
+consume packed offline captures or export a serving bundle.
 
 ## Run the CPU probe
 
@@ -328,7 +354,9 @@ The program captures real target features, writes two local checkpoint files, sa
 
 A separate rejection control sampled draft IDs 14, 5, 13, 12. The verifier accepted 14 and 5, rejected 13, and sampled correction 6 from the positive residual. Replaying all four draft-prefix teacher rows from capture matched serial scoring within 2.39e-7. Substituting the committed prefix ending in 6 for the proposal prefix ending in 13 changed the next log distribution by up to 0.250741. The correction belongs to the committed stream, not the draft-sampled trajectory.
 
-**Still blocked:** this standalone join does not teach a registered Draftfit trainer how to store rollout metadata, resume it or score packed documents. Next run the same two rows through a training checkpoint and restart, then compare the next loss, gradient and updated weights to an uninterrupted run. Reject a mismatched capture or sampling snapshot before updating. No held-out quality, GPU training or serving result.
+This historical loader check covers offline captures. The [research trainer](training.py) generates its own fresh proposals.
+Its [resume tests](../../tests/test_dreal_training.py) use the same two anchors, compare uninterrupted and resumed updates,
+and reject changed contexts and stale sampling records. Importing stored EAGLE3 captures into a packed production trainer remains open.
 
 <details>
 <summary>Reproduce the offline CPU check</summary>

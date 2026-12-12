@@ -77,6 +77,43 @@ def dreal_loss(
     return 1 - (overlap * log_survival.exp()).mean()
 
 
+@torch.no_grad()
+def sample_proposals(
+    draft: Callable[[Tensor], Tensor],
+    anchors: Tensor,
+    *,
+    horizon: int,
+    generator: torch.Generator | None = None,
+    eos_token_id: int | None = None,
+) -> dict[str, Tensor]:
+    """Record the unmodified draft path, including the first EOS."""
+    if anchors.ndim != 2 or anchors.dtype != torch.long or not anchors.numel():
+        raise ValueError("anchors must be nonempty long [B, L]")
+    if horizon < 1:
+        raise ValueError("horizon must be positive")
+
+    prefix = anchors
+    log_probs = []
+    for _ in range(horizon):
+        logits = draft(prefix)[:, -1]
+        if eos_token_id is not None and not 0 <= eos_token_id < logits.size(-1):
+            raise ValueError("EOS outside the draft vocabulary")
+        dtype = torch.float64 if logits.dtype == torch.float64 else torch.float32
+        log_q = logits.log_softmax(-1, dtype=dtype)
+        token = torch.multinomial(log_q.exp(), 1, generator=generator)
+        log_probs.append(log_q.gather(1, token))
+        prefix = torch.cat((prefix, token), dim=1)
+    ids = prefix[:, anchors.size(1) :]
+    mask = torch.ones_like(ids, dtype=torch.bool)
+    if eos_token_id is not None:
+        mask[:, 1:] = ids[:, :-1].eq(eos_token_id).cumsum(1) == 0
+    return dict(
+        proposal_ids=ids,
+        proposal_log_probs=torch.cat(log_probs, dim=1),
+        proposal_mask=mask,
+    )
+
+
 def on_policy_loss(
     draft: Callable[[Tensor], Tensor],
     target: Callable[[Tensor], Tensor],
@@ -87,41 +124,17 @@ def on_policy_loss(
     eos_token_id: int | None = None,
     denominator_floor: float = 1e-8,
 ) -> Tensor:
-    """Sample once and replay before updating the draft (Algorithm 1).
-
-    Use deterministic causal scorers: [B, L] IDs in, [B, L, V] next-token
-    logits out. Anchors must be unpadded. EOS counts as a proposal.
-    """
-    if anchors.ndim != 2 or anchors.dtype != torch.long or not anchors.numel():
-        raise ValueError("anchors must be nonempty long [B, L]")
-    if horizon < 1:
-        raise ValueError("horizon must be positive")
-
-    prefix = anchors
-    log_probs = []
+    """Sample and replay unpadded prefixes with deterministic causal scorers."""
+    path = sample_proposals(
+        draft, anchors, horizon=horizon, generator=generator, eos_token_id=eos_token_id
+    )
+    inputs = torch.cat((anchors, path["proposal_ids"][:, :-1]), dim=1)
     with torch.no_grad():
-        for _ in range(horizon):
-            logits = draft(prefix)[:, -1]
-            if eos_token_id is not None and not 0 <= eos_token_id < logits.size(-1):
-                raise ValueError("EOS outside the draft vocabulary")
-            dtype = torch.float64 if logits.dtype == torch.float64 else torch.float32
-            log_q = logits.log_softmax(-1, dtype=dtype)
-            token = torch.multinomial(log_q.exp(), 1, generator=generator)
-            log_probs.append(log_q.gather(1, token))
-            prefix = torch.cat((prefix, token), dim=1)
-
-        ids = prefix[:, anchors.size(1) :]
-        mask = torch.ones_like(ids, dtype=torch.bool)
-        if eos_token_id is not None:
-            mask[:, 1:] = ids[:, :-1].eq(eos_token_id).cumsum(1) == 0
-        inputs = prefix[:, :-1]
         target_logits = target(inputs)[:, -horizon:]
 
     return dreal_loss(
         draft(inputs)[:, -horizon:],
         target_logits,
-        proposal_ids=ids,
-        proposal_log_probs=torch.cat(log_probs, dim=1),
-        proposal_mask=mask,
+        **path,
         denominator_floor=denominator_floor,
     )
