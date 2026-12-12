@@ -10,6 +10,7 @@ from pydantic import Field, TypeAdapter, model_validator
 
 from draftfit.config.schema import StrictConfigModel
 from draftfit.research.papers.dice.method import DiceRankingConfig
+from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
 
 
@@ -414,9 +415,32 @@ class RealLossConfig(StrictConfigModel):
     output_dir: str
 
 
+class DRealTrainingConfig(StrictConfigModel):
+    """Local causal models using the same tokenizer and unpadded anchor IDs."""
+
+    method: Literal["dreal_train"]
+    target_path: str = Field(min_length=1)
+    draft_path: str = Field(min_length=1)
+    anchors: list[list[Annotated[int, Field(ge=0, strict=True)]]] = Field(min_length=1)
+    horizon: int = Field(default=4, gt=0, le=64, strict=True)
+    steps: int = Field(gt=0, strict=True)
+    seed: int = Field(default=21, ge=0, le=2**32 - 1, strict=True)
+    learning_rate: float = Field(default=1e-5, gt=0, allow_inf_nan=False)
+    resume_from: str | None = Field(default=None, min_length=1)
+    output_dir: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_anchors(self):
+        if not all(self.anchors):
+            raise ValueError("each anchor needs at least one token")
+        return self
+
+
 Recipe = Annotated[
     Union[
         DiceRankingConfig,
+        DraftCalibrationConfig,
+        DRealTrainingConfig,
         SessionLookupConfig,
         CastConfig,
         ALRConfig,
