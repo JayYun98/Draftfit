@@ -10,6 +10,7 @@ from pydantic import Field, TypeAdapter, model_validator
 
 from draftfit.config.schema import StrictConfigModel
 from draftfit.research.papers.dice.method import DiceRankingConfig
+from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
 
 
@@ -417,6 +418,7 @@ class RealLossConfig(StrictConfigModel):
 Recipe = Annotated[
     Union[
         DiceRankingConfig,
+        DraftCalibrationConfig,
         SessionLookupConfig,
         CastConfig,
         ALRConfig,
