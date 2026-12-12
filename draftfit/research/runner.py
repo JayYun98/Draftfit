@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 IMPLEMENTATIONS = {
+    "draft_calibration": "cpu_matched_prefix_sampling",
     "dice_ranking": "cpu_position_draw_reference",
     "session_lookup": "session_token_reference",
     "cast": "native_reference",
@@ -83,7 +84,7 @@ def run(config, recipe_path=None):
         from .memory_runner import run_memory
 
         result = run_memory(config)
-    elif config.method in {"dice_ranking", "session_lookup"}:
+    elif config.method in {"dice_ranking", "session_lookup", "draft_calibration"}:
         result = config.execute()
     elif config.method == "rift":
         from .papers.rift.method import run_rift

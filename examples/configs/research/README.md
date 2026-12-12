@@ -14,6 +14,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 | [TreeWY](treewy.yaml) | The included numerical fixture |
 | [MoE-SpAc](moe-spac.yaml) | The included policy trace |
 | [TableTune](tabletune.yaml) | Included synthetic cost and acceptance profiles |
+| [Draft calibration](draft-calibration.yaml) | Two local causal models with matching token IDs and separate calibration and evaluation requests |
 | [D3D corrected KL](d3d-corrected-kl.yaml) | Included teacher, student and label fixture |
 | [DICE token ranking](dice-ranking.yaml) | Full draft logits and a fixed Gumbel vector for one output position |
 | [DForkTree scoring](dforktree-scoring.yaml) | Included candidate probabilities and branch evidence |
