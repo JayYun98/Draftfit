@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 IMPLEMENTATIONS = {
+    "paper_study": "bounded_cpu_component",
     "dreal_train": "cpu_on_policy_training",
     "draft_calibration": "cpu_matched_prefix_sampling",
     "dice_ranking": "cpu_position_draw_reference",
@@ -35,7 +36,11 @@ def plan(config, recipe_path=None):
         "execution": "not-run",
         "serving_compatibility": "not_validated",
     }
-    if config.method == "tabletune":
+    if config.method == "paper_study":
+        from .studies import describe
+
+        result.update(describe(config.paper))
+    elif config.method == "tabletune":
         from .papers.tabletune.method import experiment_metadata
 
         result.update(experiment_metadata(config))
@@ -82,7 +87,11 @@ def run(config, recipe_path=None):
     if destination.exists():
         raise FileExistsError(f"output already exists: {destination}")
     checkpoint = None
-    if config.method == "dreal_train":
+    if config.method == "paper_study":
+        from .studies import execute
+
+        result = execute(config.paper)
+    elif config.method == "dreal_train":
         from .papers.dreal.training import file_digest, train
 
         result, checkpoint = train(config)

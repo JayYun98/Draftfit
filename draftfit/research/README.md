@@ -6,6 +6,8 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 
 ## Paper methods and measurements
 
+[201 CPU exercises by revision](papers/reference_studies/README.md) · [Training](papers/training_studies/README.md) · [Modalities](papers/modality_studies/README.md) · [Three-seed text comparison and hardware queue](../../docs/research/results/paper-studies-20261212.md). These are component checks, including two historical calculations from withdrawn papers.
+
 | Research | Verification evidence | Limit or open question |
 | --- | --- | --- |
 | [Acceptance by output position](papers/acceptance_position/README.md) | CPU tests check position bins and proposal counts. | A diagnostic; it does not measure throughput. |
