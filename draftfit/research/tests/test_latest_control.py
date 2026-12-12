@@ -168,6 +168,20 @@ class LatestControlTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unmasked"):
             compare_layouts(q, k, v, torch.full((3, 7), -float("inf")))
 
+    def test_layout_mask_precision_and_semantics(self):
+        from draftfit.research.papers.query_layout.method import compare_layouts
+
+        q = torch.ones(2, 1, 3)
+        v = torch.tensor([[[1.0]], [[4.0]]])
+        mask = torch.tensor([[0, -torch.inf], [-torch.inf, 0]], dtype=torch.float64)
+        result = compare_layouts(q, q, v, mask)
+        for key in ("pq_output", "qb_output"):
+            self.assertEqual(result[key], v.tolist())
+        with self.assertRaisesRegex(ValueError, "additive"):
+            compare_layouts(q, q, v, mask.isfinite())
+        with self.assertRaisesRegex(ValueError, "finite"):
+            compare_layouts(q, q, v, mask.clamp_min(-1e100))
+
     def test_real_numeric_cli_recipes(self):
         rows = {
             "treewy": {
@@ -226,6 +240,15 @@ class LatestControlTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(len(json.loads(result.stdout)["answers"]), 1)
                 self.assertTrue((root / method / "result.json").is_file())
+                if method == "query_layout":
+                    data.write_text(json.dumps({**row, "mask": [[True, 0.0]]}))
+                    raw["output_dir"] = str(root / "bad_mask")
+                    recipe.write_text(json.dumps(raw))
+                    bad = subprocess.run(
+                        result.args, cwd=ROOT, text=True, capture_output=True
+                    )
+                    self.assertNotEqual(bad.returncode, 0)
+                    self.assertIn("numeric additive mask", bad.stderr)
 
 
 if __name__ == "__main__":

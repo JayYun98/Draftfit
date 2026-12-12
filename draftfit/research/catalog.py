@@ -102,10 +102,10 @@ LATEST = [
     ),
     (
         "query_layout",
-        "2610.03228v4",
-        "tensor_diagnostic_source_unavailable",
-        "leecdiang/HeteroSpec",
-        None,
+        "2610.03228v8",
+        "tensor_diagnostic",
+        "leecdiang/RefBound",
+        "de2192a57149150f4fea6811db2c3e8781563e2c",
     ),
     (
         "acceptance_position",
