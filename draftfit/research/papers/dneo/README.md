@@ -108,3 +108,29 @@ PY
 The CPU result covers static layer routing for finite constructed inputs. It does not test target feature capture, rejection memory, draft tokens, training, export, GPU parity, acceptance or latency. A next correctness check would compare the **actual normalized taps** on identical token IDs before examining full-model outputs. The authors’ [published throughput table](https://github.com/J-sandler/DNeo/blob/8449a3ce891f6b3321efafc1e5c0c7e5c40e11c7/BENCHMARKS.md) measures an earlier per-layer-router checkpoint; those numbers do not describe this shared gate.
 
 The [author repository](https://github.com/J-sandler/DNeo/blob/8449a3ce891f6b3321efafc1e5c0c7e5c40e11c7/LICENSE) is MIT-licensed. The checkpoint [NOTICE](https://huggingface.co/J-sandler/Qwen3-4B-DNeo/blob/8451a2e8446c0bfa09be47623ff044d896540ec4/NOTICE) distinguishes MIT model code, Apache-2.0 draft weights and separate upstream terms for Qwen components. The commands fetch upstream artifacts directly. This guide distributes neither their source nor their tensors.
+
+## Reduced routing control
+
+The independent [shared router](method.py) mixes the normalized attention
+inputs and broadcasts one result across KV heads. The returned view shares
+storage. As in the author's shared mode, reuse it across layers. With the
+released logits and mask, five author outputs matched the local result exactly
+on CPU for both FP32 and BF16 inputs of shape [2,16,36,48] drawn from a unit
+normal distribution. This tests routing, not a Qwen forward.
+
+For the small-model test, take normalized inputs to layers 0, 14, 17, 20,
+23, 25 and 29 of SmolLM2-135M. Mix them with seven learned logits initialized
+at zero. Use one resulting vector per token as input to the [width-144
+DFlash draft](../narrowspec/README.md#training-results). This tests the
+routing mechanism in a reduced DFlash backbone. It omits DNeo's other
+components, including rejection memory.
+
+| Evaluation | Fixed uniform | Learned | Reset after training |
+| --- | ---: | ---: | ---: |
+| 128 validation prefixes | 27 / 13 / 32 | 30 / 12 / 34 | 29 / 12 / 34 |
+| 512 test prefixes | 114 / 96 / 131 | 111 / 95 / 128 | 111 / 95 / 130 |
+
+See [matched training controls](../dynadflash/README.md#matched-training-controls)
+for the schedule and metric. The learned router fell below the fixed uniform
+control for all three seeds on test. The differences are small and provide
+no evidence to prefer this intervention on the reduced model.

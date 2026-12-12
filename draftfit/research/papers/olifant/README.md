@@ -147,7 +147,37 @@ assert tok.convert_tokens_to_ids(labels) == proposed
 assert (len(set(windows)), len(set(proposed))) == (24, 21)
 ```
 
-**Before considering a serving adapter:** compare identical prompts on the real target with and without the drafter, including cache rollback. Record accepted tokens and latency separately on held-out inputs. The other published bases and the native backend remain untested here.
+### Native reader comparison
+
+The [author's native reader](https://github.com/antalvdb/olifant-speculative/tree/adf36fc277bbb78c4e968300b3997c2c07abd48a/native)
+matched all 24 saved TiMBL predictions on December 12, 2026. Reversing the
+context order matched only one. Conversion kept all 13,281,195 nodes.
+We used Clang, Python 3.12 and Transformers 5.8.1 on macOS arm64.
+From the preceding working directory, set `src` to the linked author checkout
+and run:
+
+```sh
+python "$src/scripts/ibase_to_gguf.py" base --tokenizer ./tokenizer --output eurlex.gguf
+c++ -O2 -std=c++17 "$src/native/igtree_predict.cpp" -o predict
+python - <<'PY'
+from pathlib import Path
+import subprocess
+from transformers import AutoTokenizer
+
+vocab = AutoTokenizer.from_pretrained("tokenizer", local_files_only=True).get_vocab()
+rows = [r.split() for r in Path("cases.pred").read_text().splitlines()]
+assert len(rows) == 24 and all(len(r) == 6 and r[4] == "?" for r in rows)
+for step, expected in [(1, 24), (-1, 1)]:
+    text = "".join(" ".join(str(vocab[w]) for w in r[:4][::step]) + "\n" for r in rows)
+    pred = subprocess.check_output(["./predict", "eurlex.gguf"], input=text, text=True)
+    tokens = [int(line.split()[0]) for line in pred.splitlines()]
+    assert len(tokens) == 24
+    assert sum(t == vocab[r[5]] for t, r in zip(tokens, rows)) == expected
+PY
+```
+
+The standalone reader test does not exercise the llama.cpp patch, a real
+target, cache rollback, latency or other published bases.
 
 ## Sources and redistribution
 

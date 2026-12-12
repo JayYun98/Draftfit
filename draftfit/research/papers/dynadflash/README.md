@@ -126,3 +126,40 @@ PY
 ```
 
 **Reuse boundary (checked December 7, 2026):** the paper’s [arXiv record](https://arxiv.org/abs/2611.19085v1) links CC0. The dynamic and baseline Hugging Face cards label their model repositories MIT. The pinned [author GitHub tree](https://github.com/midas-llm-research/DynaDFlash/tree/c8ccf6ed61f76ff5b41f14aa95954662eecf875e) has no identified repository license. The model cards do not establish permission to redistribute that repository’s training or serving code. This guide ships an independent calculation and no upstream code or weights.
+
+## Matched training controls
+
+The [independent router](method.py) accepts five ordered decoder outputs.
+On 32 constructed positions with the released 5-by-4,096 gate, all scaled
+features and the two published projection rows matched the native adapter's
+projection function on CPU in FP32 and BF16. We replaced the final norm with
+identity for this comparison. This leaves real Qwen capture open.
+
+For a separate training comparison, use zero-based SmolLM2-135M decoder
+outputs 1, 8, 14, 21 and 27. Start with zero gate weights, so all gains are
+one. Scale the features before the fusion linear layer. The fixed control
+keeps the same zero weights for all updates. The reset control takes the
+trained model and zeroes only the gate at evaluation.
+
+| Evaluation | Fixed uniform | Learned | Reset after training |
+| --- | ---: | ---: | ---: |
+| 128 validation prefixes | 21 / 31 / 26 | 14 / 32 / 27 | 15 / 31 / 26 |
+| 512 test prefixes | 100 / 155 / 116 | 97 / 158 / 124 | 104 / 167 / 116 |
+
+The learned gate showed no consistent improvement over both controls.
+
+For both this gate and [DNeo](../dneo/README.md#reduced-routing-control),
+use the [NarrowSpec six-epoch schedule](../narrowspec/README.md#training-results)
+with width 144 and the same 384 training prefixes. Replace only the input taps
+and corresponding fusion dimensions. Train separately with seeds 17, 29 and
+43 (column order). Each model takes 576 updates; reload all parameters strictly
+before evaluation. The repeat for the test cohort reproduced all 6,912 training
+steps, including every loss and clipped-gradient input norm.
+
+Count consecutive correct proposals in one block of three, stopping at
+mismatch or EOS, excluding the target anchor. Sum over the published 128
+validation prefixes, then separately over the first 512 eligible WikiText-2
+raw test paragraphs in file order. Strip whitespace, require 200 characters
+and 16 tokens, exclude headings starting with "=" and skip any 16-token
+prefix seen in training, validation or earlier test rows. These controls
+do not measure throughput or compare the two routing architectures directly.
