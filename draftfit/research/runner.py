@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 
 IMPLEMENTATIONS = {
+    "dreal_train": "cpu_on_policy_training",
+    "draft_calibration": "cpu_matched_prefix_sampling",
     "dice_ranking": "cpu_position_draw_reference",
     "session_lookup": "session_token_reference",
     "cast": "native_reference",
@@ -79,11 +81,16 @@ def run(config, recipe_path=None):
     destination = Path(config.output_dir)
     if destination.exists():
         raise FileExistsError(f"output already exists: {destination}")
-    if config.method in {"ngramrl", "specmem"}:
+    checkpoint = None
+    if config.method == "dreal_train":
+        from .papers.dreal.training import file_digest, train
+
+        result, checkpoint = train(config)
+    elif config.method in {"ngramrl", "specmem"}:
         from .memory_runner import run_memory
 
         result = run_memory(config)
-    elif config.method in {"dice_ranking", "session_lookup"}:
+    elif config.method in {"dice_ranking", "session_lookup", "draft_calibration"}:
         result = config.execute()
     elif config.method == "rift":
         from .papers.rift.method import run_rift
@@ -141,6 +148,13 @@ def run(config, recipe_path=None):
         tempfile.mkdtemp(prefix=".draftfit-research-", dir=destination.parent)
     )
     try:
+        if checkpoint is not None:
+            import torch
+
+            path = scratch / "training.pt"
+            torch.save(checkpoint, path)
+            with path.open("rb") as stream:
+                result["checkpoint_sha256"] = file_digest(stream)
         (scratch / "recipe.json").write_text(config.model_dump_json(indent=2) + "\n")
         (scratch / "result.json").write_text(
             json.dumps(result, indent=2, allow_nan=False) + "\n"

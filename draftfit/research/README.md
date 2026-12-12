@@ -1,6 +1,6 @@
 # Draftfit research
 
-Choose an experiment below. Each linked guide names the implementation, how to select it, and its tests or recorded results. The verification column describes **what was exercised**; the last column states what that evidence does not establish. Historical model and hardware results apply to the revisions and workloads in their reports.
+Choose an experiment below. Each guide reports what was tested. Blocked investigations list the checks needed before implementation. The verification column describes **what was exercised**; the last column states what that evidence does not establish. Historical model and hardware results apply to the revisions and workloads in their reports.
 
 Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -m draftfit.research.tests.cpu`. For a runnable example, pick a [recipe](../../examples/configs/research/README.md) and run `python -m draftfit.research -c <recipe.yaml> --plan`. Platform experiments use the commands in their own guides.
 
@@ -14,12 +14,17 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [ARR](papers/arr/README.md) | Replay and budget tests; the recorded math workload showed no quality gain. | Results do not establish a general improvement. |
 | [CAST](papers/cast/README.md) | Reference tree and verifier tests cover temperature and end-of-sequence handling. | No production serving parity claim. |
 | [D3D](papers/d3d/README.md) | Corrected targets, loss and gradients checked on CPU/CUDA; small-model training results were mixed. | Full recovery training and asynchronous serving are unverified. |
+| [D-REAL](papers/dreal/README.md) | CPU: exact tree gradients, EOS masks and [on-policy training with checkpoint replay](papers/dreal/README.md#train-and-resume-on-cpu). | Causal language models only. No packed offline trainer, native DFlash2 or serving result. |
 | [DICE token ranking](papers/dice/README.md) | CPU fixture checks a draw-dependent rank reversal and probabilities against a softmax reference. | Single prefix only; no tree verifier or speed measurement. |
+| [Draft calibration](papers/draft_calibration/README.md) | Sampled and verified full-vocabulary proposals on disjoint SmolLM2 requests; stale proposal probabilities biased the output. | Baseline temperature won calibration; no native DSpark or serving result. |
 | [DForkTree](papers/dforktree/README.md) | CPU scoring matched a CUDA formula on fixtures and small-model inputs. | No GPU tree builder, verifier or speed measurement. |
 | [Hidden state mixing](papers/hidden_state_mixing/README.md) | Offline SmolLM2 SDPA: all 30 active teacher distributions aligned; 24 had observed next IDs. Prior packed CPU/CUDA numerical check passed. | Matched greedy acceptance tied at 1/32, 0/32, 0/32. The [full-width training screen](papers/hidden_state_mixing/README.md#does-full-width-or-a-greedy-training-path-help) reached proposal two in 0/16 documents on natural text and 1/16 on greedy continuations at 96 updates; required 2/16. No new HSM comparison or serving claim. |
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
 | [NgramRL](papers/ngramrl/README.md) | Memory tests and an A100 reference run found fewer target calls on repeated text. | Cold and changed inputs did not show the same benefit. |
+| [DynaDFlash token gate](papers/dynadflash/README.md) | Released gate and two projection rows matched independent CPU sums within 1e-9. Flipping the query distinguished conditional and frozen gains. | Constructed taps only; native capture, token acceptance and serving remain unverified. |
+| [DNeo shared MoFA router](papers/dneo/README.md) | Author router with released logits matched a seven-tap CPU reference (maximum absolute error 3.29e-8). Excluded taps had zero effect. | Constructed features; no target, generation, speed result or Draftfit runtime. |
+| [Olifant](papers/olifant/README.md) | Published EurLex base: stock loader and file classifier matched on 24/24 distinct windows. Three constructed verifier cases matched target-only greedy output. | CPU investigation only. No Draftfit serving adapter, held-out acceptance or speed measurement. |
 | [Osprey](papers/osprey/README.md) | Tests cover conversion, tokenizer alignment and training fixtures. | No general model-quality or serving result. |
 | [Query layouts](papers/query_layout/README.md) | CPU/CUDA tensor attention comparisons passed. | Native GGML execution is unverified. |
 | [REAL loss](papers/real/README.md) | CPU/CUDA loss and gradients checked; one 100-step comparison favored REAL at the endpoint. | One seed does not establish quality or acceptance gains. |
