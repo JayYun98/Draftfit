@@ -30,9 +30,11 @@ def relay(neighbors, k, latencies, reference, weight):
 
 def draft_quant(rows, bits, per_channel):
     require(2 <= bits <= 16)
+    if bits == 16:
+        return list(map(list, rows))
 
     def quant(xs):
-        scale = max(map(abs, xs)) / (2 ** (bits - 1) - 1)
+        scale = max(1e-8, max(map(abs, xs))) / (2 ** (bits - 1) - 1)
         return [round(x / scale) * scale if scale else 0 for x in xs]
 
     if per_channel:

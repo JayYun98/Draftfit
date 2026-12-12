@@ -48,6 +48,26 @@ For the separate greedy block comparison, use four draft bytes and five target r
 including the correction or bonus. ASD uses .5 regret per block, .25 gate and one
 exception. Compare up to the strict output length. No time or task score is inferred.
 
+## Direct reference comparisons
+
+We ran isolated upstream functions on the same constructed inputs as the Mac
+references. No upstream source was copied into the package. These comparisons
+cover individual functions, not the original engines.
+
+| Reference | Cases | Before correction | Final |
+| --- | ---: | ---: | ---: |
+| [ASD choose_prefix](https://github.com/Kissmetothemoon/ASD/blob/e00fd75eff9209969d3b23ac364bb320003b962a/src/asd/budget.py) | 512 | 14 mismatches | 0 |
+| [CurveK throughput argmax](https://github.com/Alibaba-VELLDEPTH/CurveK/blob/cbe39e345e1dd1142846306a450c63d7f56e68b8/curvek_patches/vllm/v1/spec_decode/curvek_controller.py) | 512 | 0 | 0 |
+| [KV Reduce symmetric vector and grouped channel](https://github.com/sgdescent/KV_Reduce/blob/e242bbcd7b382ad8e9d73fe46f560b252a8cf9b7/kv_reduce/kv_cache_quantization.py) | 1,024 | 214 mismatches | 0 |
+
+Python Random seed 117, 512 trials. ASD used one to ten draft tokens, three logits
+per position on the 0.0–0.5 grid (step 0.1), budgets 0/0.1/0.2/0.4/1 and caps 0/1/3.
+We checked prefix length and budget spent (absolute tolerance 1e-8). A zero gate
+requires strict identity even on ties; the upstream budget check allows 1e-9 rounding.
+CurveK used eight depth estimates in quarter-token increments and costs 0.1/0.25/0.5.
+Each trial also compared both quantization axes on a 4 × 8 matrix with 2/3/4/8/16
+bits (absolute tolerance 1e-6). The 16-bit path must bypass quantization.
+
 ## Follow-up inventory
 
 These are proposed validation environments, not a list of hardware prerequisites for

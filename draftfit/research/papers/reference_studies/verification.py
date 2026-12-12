@@ -55,6 +55,8 @@ def rheo(p, q, lead, sample, budget):
 def asd(tokens, logits, remaining, gate, cap):
     """Return committed block including the target correction/bonus and unused budget."""
     require(len(logits) == len(tokens) + 1 and min(remaining, gate, cap) >= 0)
+    strict = remaining == 0 or gate == 0 or cap == 0
+    spent = 0.0
     committed = []
     for i, t in enumerate(tokens):
         row = logits[i]
@@ -63,15 +65,16 @@ def asd(tokens, logits, remaining, gate, cap):
         if t != best:
             regret = row[best] - row[t]
             if (
-                remaining <= 0
+                strict
                 or not cap
-                or regret > min(remaining, gate * (len(tokens) - i))
+                or regret / (len(tokens) - i) > gate
+                or spent + regret > remaining + 1e-9
             ):
-                return [committed + [best], remaining]
-            remaining -= regret
+                return [committed + [best], max(0.0, remaining - spent)]
+            spent += regret
             cap -= 1
         committed.append(t)
-    return [committed + [ranked(logits[-1])[0]], remaining]
+    return [committed + [ranked(logits[-1])[0]], max(0.0, remaining - spent)]
 
 
 def guided_mis(base, reward, drafts, draws, beta):

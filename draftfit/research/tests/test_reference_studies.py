@@ -178,6 +178,19 @@ class ReferenceTests(unittest.TestCase):
             for x, y, z in zip(a[2], b[2], p):
                 self.assertAlmostEqual((2 * x + y) / 3, z)
 
+    def test_upstream_identity_and_budget_boundaries(self):
+        from draftfit.research.papers.reference_studies.pipeline import draft_quant
+        from draftfit.research.papers.reference_studies.verification import asd
+
+        self.assertEqual(asd([1], [[0, 0], [0, 1]], 1, 0, 1)[0], [0])
+        self.assertEqual(
+            asd([1, 1], [[0.3, 0.2], [0.1, 0], [1, 0]], 0.2, 1, 2)[0], [1, 1, 0]
+        )
+        self.assertEqual(
+            asd([1, 1], [[0.1, 0], [0, 0], [1, 0]], 0.1, 1, 2)[0], [1, 1, 0]
+        )
+        self.assertEqual(draft_quant([[0.123456, 1]], 16, False), [[0.123456, 1]])
+
     def test_strict_and_unsupported(self):
         from draftfit.research.papers.reference_studies.verification import (
             asd,
