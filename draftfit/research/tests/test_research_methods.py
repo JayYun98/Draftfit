@@ -428,6 +428,69 @@ class ResearchBoundaryTest(unittest.TestCase):
         gradient = torch.autograd.grad(loss, logits)[0]
         self.assertEqual(gradient[weight == 0].abs().sum().item(), 0)
 
+    def test_ira_splits_the_block_budget_without_shifting_later_draws(self):
+        from draftfit.research.config import ALRConfig
+        from draftfit.research.papers.alr_ira.method import prepare
+
+        target = target_model()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "rows.jsonl"
+            source.write_text(
+                "".join(
+                    json.dumps(
+                        {
+                            "input_ids": list(range(1, 9)),
+                            "loss_mask": [0] * (8 - n) + [1] * n,
+                        }
+                    )
+                    + "\n"
+                    for n in (4, 7, 1, 2)
+                )
+            )
+
+            def run(ira, stops=()):
+                out = root / ("stop" if stops else str(ira))
+                cfg = ALRConfig.model_validate(
+                    {
+                        "method": "alr_ira",
+                        "model": {"target_model_path": "tiny"},
+                        "data": {"input_path": str(source)},
+                        "training": {
+                            "block_size": 6,
+                            "target_layer_ids": [0, 2],
+                            "anchor_budget": "blocks",
+                            "anchors_per_sample": 5,
+                            "in_rollout_anchors": ira,
+                            "stop_token_ids": stops,
+                        },
+                        "output_dir": str(out),
+                    }
+                )
+                result = prepare(cfg, target=target)
+                return (
+                    result,
+                    json.loads((out / "preparation.json").read_text())["records"],
+                )
+
+            base, full = run(False)
+            ira, split = run(True)
+            self.assertEqual(base["blocks"], 12)
+            self.assertEqual(ira["blocks"], base["blocks"])
+            self.assertEqual(ira["rollouts"], 7)
+            self.assertEqual(ira["forward_calls"], 42)
+            for row, n in enumerate((4, 5, 1, 2)):
+                drawn = [r["anchor"] for r in full if r["corpus_id"] == row]
+                retained = [
+                    r["anchor"]
+                    for r in split
+                    if r["corpus_id"] == row and r["anchor"] == r["corpus_anchor"]
+                ]
+                self.assertEqual(retained, drawn[: (n + 1) // 2])
+            stopped, _ = run(True, list(range(target.config.vocab_size)))
+            self.assertEqual(stopped["blocks"], 7)
+            self.assertEqual(stopped["secondary_blocks"], 0)
+
     def test_ira_secondary_reuses_actual_features_without_target_forwards(self):
         from draftfit.algorithms.alr_ira.prepare import prepare
         from draftfit.research.config import ALRConfig
