@@ -7,8 +7,8 @@ Candidates on a different branch can need different scores.
 Provide an opt-in CPU reference for DForkTree's probability correction.
 Reuse the existing research recipe interface.
 
-This component implements equations 2 and 3 from
-[DForkTree v1](https://arxiv.org/html/2611.12356v1).
+This component implements equations 3 and 4 from
+[DForkTree v2](https://arxiv.org/html/2611.12356v2).
 It consumes caller-provided conditional and unigram probabilities.
 It does not collect a corpus, count n-grams, build a tree, or run a verifier.
 Training, checkpoints, exports, and serving defaults retain their contracts.
