@@ -1,8 +1,65 @@
-# D-REAL: checking the gradient on draft-sampled prefixes
+# D-REAL training on draft-sampled prefixes
 
-**Blocked investigation.** Draftfit has no D-REAL training recipe. CPU checks cover the gradient on enumerated trees, a small pretrained draft, and a [native offline capture replay](#what-survives-the-offline-training-loader). A registered trainer that consumes rollout metadata remains open.
+Use the [PyTorch loss and sampler](method.py) directly from Python. The [training probe](probe.py) runs without model files. Draftfit has no registered D-REAL recipe or checkpoint format for rollout metadata.
 
 [Find papers by task](../README.md) · [Verification index](../../README.md)
+
+## Run the CPU probe
+
+Run these commands from a source checkout with PyTorch installed:
+
+```sh
+nice -n 15 env PYTHONPATH="$PWD" OMP_NUM_THREADS=1 python -m draftfit.research.papers.dreal.probe
+nice -n 15 env PYTHONPATH="$PWD" OMP_NUM_THREADS=1 python -m unittest -v draftfit.research.tests.test_dreal
+```
+
+The probe trains a five-token bigram draft against a frozen random bigram teacher. Each of eight SGD steps draws fresh three-token paths for 20 anchors. The JSON report includes the last sampled loss and the largest absolute weight change. It also reports the exact expected accepted count before and after training. For each possible anchor, the probe sums the minimum transition masses times one plus the remaining count, then averages over anchors.
+
+On CPU with Python 3.12.8, PyTorch 2.11.0 and seed 21, the count changed from 0.73125 to 0.79146 tokens. This checks the update on the training anchors. It does not measure generalization, greedy acceptance or serving speed.
+
+The [tests](../../tests/test_dreal.py) enumerate all eight paths of a depth-three binary tree. The expected loss and every draft logit gradient must match a separate tree recursion within 1e-12 in float64. A live denominator must preserve the loss and miss at least one gradient by more than 1e-4. Other checks cover replay on a sampled branch, the denominator floor, stale log probabilities, masks and frozen inputs.
+
+## Train with your own causal models
+
+Pass two deterministic functions that map unpadded token IDs `[B, L]` to next-token logits `[B, L, V]`. Use the same vocabulary and token order. Disable dropout during sampling and replay. For models that return an object with a `logits` field, use:
+
+```python
+from draftfit.research.papers.dreal import on_policy_loss
+
+draft.eval()
+teacher.eval().requires_grad_(False)
+for anchors in batches:
+    optimizer.zero_grad(set_to_none=True)
+    loss = on_policy_loss(
+        lambda ids: draft(ids, use_cache=False).logits,
+        lambda ids: teacher(ids, use_cache=False).logits,
+        anchors,
+        horizon=4,
+        eos_token_id=eos_id,
+    )
+    loss.backward()
+    optimizer.step()
+```
+
+Use an optimizer over the draft parameters only. The sampler draws from the draft softmax without gradients. It records the sampled log probabilities, scores the same prefixes with the frozen teacher and replays the draft with gradients. This reference implementation recomputes full prefixes. It omits the paper's shared KV cache and parallel drafting backbone.
+
+If you already sample draft trajectories, import `dreal_loss` from the same module:
+
+```python
+from draftfit.research.papers.dreal import dreal_loss
+
+loss = dreal_loss(
+    draft_logits, target_logits,
+    proposal_ids=sampled_ids,
+    proposal_log_probs=stored_log_probs,
+    proposal_mask=mask,
+)
+loss.backward()
+```
+
+Both logits have shape `[B, K, V]`. Position `t` predicts the proposal after the anchor and the first `t` sampled tokens, with indexing starting at zero. Supply long IDs and original floating log probabilities of shape `[B, K]`. The loss rejects active log probabilities that differ from replay by more than 1e-4. This check cannot prove how the path was sampled. Keep the same draft snapshot, anchor, temperature and proposal history until backward.
+
+The optional Boolean mask `[B, K]` selects a nonempty contiguous prefix per row. Count a sampled EOS and ignore later slots. The sampler still draws all K tokens. Exclude anchors, padding, verifier bonuses and corrections. Keep the proposal path even after a verifier rejection. Never select just the accepted tokens. The loss divides by the fixed budget K and averages over rows.
 
 ## Which model sampled the path?
 
@@ -12,7 +69,11 @@ At each prefix, let `p` be the frozen teacher distribution, `q` the differentiab
 
 Draftfit's [REAL loss](../real/README.md) takes **target-sampled** paths. [PR #12](https://github.com/JayYun98/Draftfit/pull/12) integrated that comparator. Its training results and source license belong to REAL.
 
+The default denominator floor of 1e-8 follows [Section 3.3](https://arxiv.org/html/2611.10432v1#S3.SS3). Below that probability the floor changes the estimator. Set `denominator_floor=0` for the exact ratio in Eq. 8. The code accumulates log ratios in float32 or float64. The paper's gradient identity assumes locally unchanged proposal support and differentiability away from ties.
+
 ## CPU evidence
+
+The following records predate the importable loss. The standalone fixtures below use unfloored denominators. They do not test the current module.
 
 On December 3, 2026, we repeated the November 18 comparison using the [current REAL component](../real/method.py) at Draftfit revision `ac445760e8b9`. Python 3.12.8 and PyTorch 2.11.0 ran on CPU in double precision. Two complete binary trees had three proposal positions, eight paths each, full support and no probability ties.
 
@@ -572,4 +633,4 @@ with tempfile.TemporaryDirectory() as directory:
 
 ## Source and license
 
-On December 8, 2026, the [arXiv submission history](https://arxiv.org/abs/2611.10432) listed only v1 (November 7), with no withdrawal notice. The record links the [arXiv non-exclusive distribution license](https://arxiv.org/licenses/nonexclusive-distrib/1.0/) for the article. The abstract, paper links and GitHub repository searches by ID and method did not identify an author-linked D-REAL implementation or checkpoint. Its code revision and code license remain unverified. The fixture above uses an independent calculation.
+On December 12, 2026, the [arXiv submission history](https://arxiv.org/abs/2611.10432) listed only v1 (November 7). The [arXiv distribution license](https://arxiv.org/licenses/nonexclusive-distrib/1.0/) applies to the article. Its links and GitHub repository searches by arXiv ID, method name and expanded name did not identify an author-linked D-REAL implementation or checkpoint. No author code revision or code license was verified. This component independently implements [Eqs. 8 to 10](https://arxiv.org/html/2611.10432v1#S3.SS2) and the two-pass update in [Algorithm 1](https://arxiv.org/html/2611.10432v1#alg1). It includes no third-party code or weights.

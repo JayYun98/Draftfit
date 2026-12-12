@@ -11,7 +11,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Generate and filter draft trees | [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |
 | Evaluate a numerical kernel, layout, or trace policy | [TreeWY](treewy/README.md), [query layouts](query_layout/README.md), [MoE-SpAc](moe_spac/README.md) |
-| Compare target and proposal distributions | [D3D corrected KL](d3d/README.md), [REAL loss](real/README.md), [D-REAL (blocked investigation)](dreal/README.md) |
+| Compare target and proposal distributions | [D3D corrected KL](d3d/README.md), [REAL loss](real/README.md), [D-REAL draft-sampled loss and CPU probe](dreal/README.md) |
 | Rank speculative candidates or prefixes | [DICE token ranking](dice/README.md), [DForkTree scoring](dforktree/README.md), [MFD prefix selection](mfd/README.md) |
 | Choose a draft length from cost and acceptance profiles | [TableTune](tabletune/README.md) |
 | Select configurations from observed costs and correctness | [Redline](redline/README.md) |
