@@ -45,6 +45,8 @@ DOCUMENTS = (
     "docs/research/experimental-platform.md",
     "docs/research/latest-speculative-methods.md",
     "docs/research/eagle4-minicpm.md",
+    "docs/research/results/paper-studies-20261212.md",
+    "docs/research/results/paper-studies-20261212.json",
     "docs/research/results/causal-losses-20261212.md",
     "docs/research/results/causal-losses-20261212.csv",
     "docs/research/results/causal-losses-20261212-rows.json",
