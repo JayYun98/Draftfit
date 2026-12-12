@@ -6,17 +6,21 @@ See the [verification index](../README.md) for results and remaining limits.
 
 | Task | Methods |
 | --- | --- |
-| Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [Osprey](osprey/README.md) |
+| Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [hidden state mixing](hidden_state_mixing/README.md), [Osprey](osprey/README.md) |
 | Propose tokens from verified history | [NgramRL](ngramrl/README.md), [SpecMem](specmem/README.md), [session lookup](session_lookup/README.md) |
 | Check windowed draft attention and conditional token selection | [Beam DFlash2 checkpoint and CPU parity](beam/README.md) |
+| Check narrow draft widths and vocabulary head folding | [NarrowSpec training and serialization](narrowspec/README.md) |
 | Check how a drafter combines target features | [DNeo shared MoFA router (CPU investigation)](dneo/README.md), [DynaDFlash token gate (CPU investigation)](dynadflash/README.md) |
 | Propose tokens from a corpus-trained memory | [Olifant (published-base CPU check)](olifant/README.md) |
 | Generate and filter draft trees | [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |
 | Evaluate a numerical kernel, layout, or trace policy | [TreeWY](treewy/README.md), [query layouts](query_layout/README.md), [MoE-SpAc](moe_spac/README.md) |
-| Compare target and proposal distributions | [D3D corrected KL](d3d/README.md), [REAL loss](real/README.md) |
+| Sample a calibrated proposal and check the target marginal | [Draft calibration](draft_calibration/README.md) |
+| Compare target and proposal distributions | [D3D corrected KL](d3d/README.md), [REAL loss](real/README.md), [D-REAL draft-sampled training](dreal/README.md) |
 | Rank speculative candidates or prefixes | [DICE token ranking](dice/README.md), [DForkTree scoring](dforktree/README.md), [MFD prefix selection](mfd/README.md) |
 | Choose a draft length from cost and acceptance profiles | [TableTune](tabletune/README.md) |
+| Audit a pre-silicon decode projection | [Exstill greedy pass replay and measurement limits](exstill/README.md) |
+| Compare static decoding choices on published GPU workloads | [SpecSearch replay and compact selector](specsearch/README.md) |
 | Select configurations from observed costs and correctness | [Redline](redline/README.md) |
 | Measure attempted proposals and compare reference timings | [Acceptance position](acceptance_position/README.md), [paired timing](apple_silicon_measurement/README.md) |
 

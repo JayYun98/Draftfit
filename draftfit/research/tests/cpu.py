@@ -22,6 +22,10 @@ def load_tests(loader, tests, pattern):
     # The joint capture module also owns an opt-in CUDA case for the same CLI.
     joint = f"{__package__}.test_async_capture_joint"
     names[names.index(joint)] = f"{joint}.JointAsyncCaptureTests"
+    hsm = f"{__package__}.test_hsm_recurrence"
+    names[names.index(hsm)] = (
+        f"{hsm}.ThreeStepAlignmentTests.test_packed_against_individual_documents"
+    )
     return loader.loadTestsFromNames(names)
 
 

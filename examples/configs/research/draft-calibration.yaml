@@ -1,0 +1,18 @@
+method: draft_calibration
+draft_path: ./models/SmolLM2-135M
+target_path: ./models/SmolLM2-360M
+calibration_requests:
+  - "To measure the length of a table, use a"
+  - "The station clock was five minutes"
+  - "In Python, a dictionary maps keys to"
+  - "Our bread recipe calls for two cups of"
+  - "Clouds form when warm air rises and"
+  - "After opening the envelope, Ada found"
+evaluation_requests:
+  - "A compass needle usually points toward"
+  - "The orchestra fell quiet as the conductor"
+  - "The opposite of clockwise is"
+  - "When the river froze, the ferryman"
+  - "A triangle has three sides and"
+  - "To archive the file, first choose a"
+output_dir: outputs/research-draft-calibration
