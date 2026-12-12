@@ -2,8 +2,9 @@
 
 from copy import deepcopy
 
+DFORKTREE_PAPER_REVISION = "2611.12356v2"
 DFORKTREE_SOURCE = {
-    "paper": "https://arxiv.org/html/2611.12356v1",
+    "paper": "https://arxiv.org/html/" + DFORKTREE_PAPER_REVISION,
     "url": "https://github.com/Perseus037/DForkTree",
     "revision": "eeed8b698b8822aa2767ec5c191efc4e1b6cdbe3",
     "license": "Apache-2.0",
@@ -68,7 +69,7 @@ LATEST = [
         "King-ty/speculators",
         "3dff4579c5f93f692108df8b5178c9e9200b8536",
     ),
-    ("dice_ranking", "2611.27891v1", "cpu_position_draw_reference", None, None),
+    ("dice_ranking", "2611.27891v2", "cpu_position_draw_reference", None, None),
     ("ngramrl", "2610.32881v1", "native_synchronous_reference", None, None),
     ("specmem", "2610.31840v2", "native_memory_reference", None, None),
     (
@@ -166,7 +167,7 @@ def source_catalog():
             {
                 "project": "dforktree_scoring",
                 **deepcopy(DFORKTREE_SOURCE),
-                "paper_revision": "2611.12356v1",
+                "paper_revision": DFORKTREE_PAPER_REVISION,
                 "integration": "cpu_probability_scoring_reference",
                 "production_engine_validated": False,
             }

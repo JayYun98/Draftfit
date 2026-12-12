@@ -120,8 +120,8 @@ Weights are research settings, not measured optimal values for your workload.
 
 ## Keep the runtime limits visible
 
-The reference follows [DForkTree v1](https://arxiv.org/html/2611.12356v1),
-equations 2 and 3, with the
+The reference follows [DForkTree v2](https://arxiv.org/html/2611.12356v2),
+equations 3 and 4 (equations 2 and 3 in v1), with the
 [author implementation](https://github.com/Perseus037/DForkTree/tree/eeed8b698b8822aa2767ec5c191efc4e1b6cdbe3)
 pinned under Apache-2.0.
 The original license and notice ship with the package.

@@ -244,7 +244,7 @@ def check_dforktree(exported):
     assert scored["production_engine_validated"] is False
     assert scored["throughput_claim"] is False
     source = scored["source"]
-    assert source["paper"] == "https://arxiv.org/html/2611.12356v1"
+    assert source["paper"] == "https://arxiv.org/html/2611.12356v2"
     assert source["url"] == "https://github.com/Perseus037/DForkTree"
     assert source["revision"] == "eeed8b698b8822aa2767ec5c191efc4e1b6cdbe3"
     assert source["license"] == "Apache-2.0"

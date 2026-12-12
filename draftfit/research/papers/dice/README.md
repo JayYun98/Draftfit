@@ -16,7 +16,28 @@ fitted parameters. The result contains probabilities in vocabulary order and
 the top token IDs, with lower IDs first on exact ties.
 
 This is an independent implementation of Eq. 3 in
-[Zeng and Zanette, arXiv:2611.27891v1](https://arxiv.org/html/2611.27891v1#S3.E3).
+[Zeng and Zanette, arXiv:2611.27891v2](https://arxiv.org/html/2611.27891v2#S3.E3).
 No author code or weights were used. Scores estimate the target choice; they
 are not target probabilities measured from a model. The recipe does not build
 a tree, verify tokens, implement prefetching or measure serving performance.
+
+## Same-draw check
+
+On 2026-12-12 we compared SmolLM2-135M draft logits with a 360M target
+on the next token after 16 tokens. Use the [CPA prefix order](../cpa/controls.py)
+and the published 128 validation rows, followed by the first 512 test rows.
+Use FP32 eager CPU logits, converted to binary64, α = σ = 1, T = 0.8.
+For each row draw two vectors of 49,152 standard Gumbels as minus log of
+unit exponentials with a single PyTorch CPU generator seeded at 23835.
+The target uses the first vector. Compare the draft with that vector, the
+second vector and no noise. Count matches to the noisy target token.
+
+| Prefixes | Same draw | Independent draw | No noise | Same draw top eight | No noise top eight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 128 validation | 88 | 44 | 57 | 126 | 103 |
+| 512 test | 330 | 143 | 209 | 483 | 383 |
+
+On validation, all eight ranked IDs per row matched the direct tensor formula;
+the maximum absolute probability error was below 1.5e-14. The larger panel
+used the tensor formula alone. This measures first-token coupling under a
+known draw. An engine must still preserve the same draw across branches.

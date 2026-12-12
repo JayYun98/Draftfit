@@ -1,4 +1,4 @@
-"""CPU probability reference for DForkTree v1 equations 2 and 3.
+"""CPU probability reference for DForkTree v2 equations 3 and 4.
 
 Evidence is supplied by the caller. This module does not estimate n-grams,
 construct a tree, train a model, or execute the author's GPU implementation.

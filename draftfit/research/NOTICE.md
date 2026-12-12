@@ -164,7 +164,7 @@ Reviewed source identities:
 | `dforktree/tree_ops.py` | `5ba3417fcfe251b45859ebc691d7e74f618bb67ebed41d218c1dfbe44c9647c5` |
 | `dforktree/fc1_builder.py` | `7a7e261010f332bf7190d7b636c8b8cf582a7d87332f48ec564210e52d99b7a2` |
 
-The local CPU reference implements paper equations 2 and 3 over supplied
+The local CPU reference implements v2 equations 3 and 4 (v1: 2 and 3) over supplied
 conditional and unigram probabilities. It uses CPU floating-point arithmetic
 and a true zero tail. The author's builder uses float32 and a tail floor of
 `1e-6`. No exact GPU numerical parity is claimed. Raw count extraction,
