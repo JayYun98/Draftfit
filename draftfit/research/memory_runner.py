@@ -162,9 +162,7 @@ def run_memory(config):
             )
             store = complete or config.memory.writeback_mode == "verified_sequence"
             if store:
-                memory.add_verified(
-                    user, _digest(row.get("query", embedding)), embedding, generated
-                )
+                memory.add_verified(user, _digest(embedding), embedding, generated)
             writeback = {
                 "stored": store,
                 "eos_terminated": complete,

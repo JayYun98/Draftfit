@@ -55,8 +55,8 @@ trees or speculative decoding. Source metadata is available with `--sources`.
 | Note / paper | Applied entry point | Implemented boundary and remaining work |
 | --- | --- | --- |
 | [NgramRL, 2610.32881v1](https://arxiv.org/abs/2610.32881v1) | `method: ngramrl` | Per-prompt bounded rollout memory, longest n-gram lookup, actual proposal sampling and exact correction. Synchronous reference only; causal fan-out, CPU/GPU overlap and verl/vLLM rollout-worker integration remain unimplemented. |
-| [SpecMem, 2610.31840v1](https://arxiv.org/abs/2610.31840v1) | `method: specmem` | User-local cosine retrieval/LRU, explicit population seeds, schema fallback and verified-output write-back. Supplied embeddings; no MiniLM reproduction, tool execution, tool schema validation or side-effect speculation. |
-| [ValuSpec, 2610.31338v1](https://arxiv.org/abs/2610.31338v1) | `method: cast`, `valuation` | Frozen AR conditional leaf-branch scores, target-greedy calibration and ancestry-safe filtering before target packing. Leaf union and linear quantile are explicit local conventions; greedy only. |
+| [SpecMem, 2610.31840v2](https://arxiv.org/abs/2610.31840v2) | `method: specmem` | User-local cosine retrieval/LRU, explicit population seeds, schema fallback and verified-output write-back. Supplied embeddings; no MiniLM reproduction, tool execution, tool schema validation or side-effect speculation. |
+| [ValuSpec, 2610.31338v2](https://arxiv.org/abs/2610.31338v2) | `method: cast`, `valuation` | Frozen AR conditional leaf-branch scores, target-greedy calibration and ancestry-safe filtering before target packing. Leaf union and linear quantile are explicit local conventions; greedy only. |
 | [RIFT, 2610.31098v1](https://arxiv.org/abs/2610.31098v1) | `method: rift` | Real eager attention, GQA grouping, important/recent selection and physical AR draft KV gather. Recomputes committed history every round. No amortized/adaptive refresh, cache offload, compression-aware KD or DFlash cache mutation. |
 | [ARR, 2610.28294v1](https://arxiv.org/abs/2610.28294v1) | `method: arr` | Stationary revision, one-way greedy replay, EOS-inclusive fixed points, root retirement/replacement and final voting under a hard processed-position budget. Serial reference; not paper batching or cached-FLOP accounting. |
 | [TreeWY, 2608.20961v2](https://arxiv.org/abs/2608.20961v2) | `method: treewy` | Pinned Apache-2.0 author single-tree solver plus owned validation/commit adapter. Numerical GDN experiment only; convolution/attention-KV commit, Triton and vLLM scheduling remain external. |
@@ -352,8 +352,8 @@ PYTHONPATH=. python scripts/research/run_latest_effects.py \
 ## Primary references
 
 - [NgramRL](https://arxiv.org/html/2610.32881v1), sections 3.2--3.4.
-- [SpecMem](https://arxiv.org/html/2610.31840v1), sections 3.3--3.4.
-- [ValuSpec](https://arxiv.org/html/2610.31338v1).
+- [SpecMem](https://arxiv.org/html/2610.31840v2), sections 3.3--3.4.
+- [ValuSpec](https://arxiv.org/html/2610.31338v2).
 - [RIFT](https://arxiv.org/html/2610.31098v1).
 - [TreeWY revision 2](https://arxiv.org/html/2608.20961v2).
 
