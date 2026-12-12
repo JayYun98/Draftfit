@@ -10,6 +10,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
+from draftfit.research.config import validate_osprey_taps
+
 
 def load_config(source: Path) -> Dict:
     with open(source / "config.json", "r", encoding="utf-8") as f:
@@ -167,6 +169,8 @@ def make_eagle_config(
 ) -> Dict:
     eagle = dict(config)
     eagle["num_hidden_layers"] = num_draft_layers
+    if config.get("layer_types") is not None:
+        eagle["layer_types"] = config["layer_types"][:num_draft_layers]
     eagle["architectures"] = [
         (
             "OspreyLlamaDraftModel"
@@ -244,16 +248,14 @@ def convert(
         )
     if not 1 <= num_layers <= config["num_hidden_layers"]:
         raise ValueError("requested layers must fit the source backbone")
-    if (
-        len(aux_layer_ids) != 3
-        or len(set(aux_layer_ids)) != 3
-        or any(i < 0 for i in aux_layer_ids)
-    ):
-        raise ValueError("Osprey requires three distinct nonnegative target layer taps")
+    validate_osprey_taps(aux_layer_ids)
+    tied = config.get("tie_word_embeddings", False)
     config = make_eagle_config(
         config, config["vocab_size"], num_layers, aux_layer_ids, target_hidden_size
     )
     source_state = load_state_dict(source)
+    if "lm_head.weight" not in source_state and tied is not True:
+        raise ValueError("untied Osprey source is missing lm_head.weight")
     if not source_state["model.embed_tokens.weight"].dtype.is_floating_point:
         raise ValueError(
             "Osprey conversion requires unquantized floating-point source weights"
