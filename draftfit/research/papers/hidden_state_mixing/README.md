@@ -1,4 +1,4 @@
-# Hidden state mixing: alignment investigation
+# Hidden state mixing: alignment and matched training
 
 **Research only.** The EAGLE3 training loop advances the target position at each step.
 Mixing states from different steps at the same column can select states for different targets.
@@ -8,7 +8,7 @@ These are risks in porting the method to Draftfit.
 The [prototype](alignment.py) tests one replacement step on a fixed token grid.
 It accepts the previous draft state only when both adjacent tokens belong to the same document.
 It keeps the teacher state at document starts, padding and unselected positions.
-Callers supply the selection mask; this does not implement uniform history sampling.
+Callers can supply a replacement mask or use [uniform history sampling](#uniform-history-and-recurrent-gradient-control).
 
 Run the CPU reproducer from the checkout:
 
@@ -71,7 +71,105 @@ these two positions per depth for observed-token comparisons. Padding is never s
 The separate packed fixture checks adjacent boundaries, repeated span labels and padding;
 the production collator itself does not pack these documents.
 
-## Matched acceptance check
+## Uniform history and recurrent gradient control
+
+[ModelOpt's updated EAGLE code](https://github.com/NVIDIA/Model-Optimizer/blob/2be754f91b8ac22d3754f7d2cfb28c1c771d0580/modelopt/torch/speculative/plugins/hf_eagle.py#L852) now pads instead of wrapping the previous output. Its [uniform sampler](https://github.com/NVIDIA/Model-Optimizer/blob/2be754f91b8ac22d3754f7d2cfb28c1c771d0580/modelopt/torch/speculative/eagle/eagle_model.py) selects a whole vector per token. [Megatron-LM](https://github.com/NVIDIA/Megatron-LM/blob/9ee27ab1961aa47cd3751d45744b9fe7cb1af7aa/megatron/core/transformer/multi_token_prediction.py#L108) also samples across prior layers.
+
+This independent [fixed-grid implementation](probe.py) draws uniformly from the projected teacher at column j and **all** earlier pass outputs at j−1. Each pass consumes the same shifted token sequence. A second shift for an older pass would misalign the labels. The first column of every contiguous document and padding use the teacher, including cases where a document ID repeats after a gap. Set `detach_history=True` to stop gradients through prior draft outputs only. The current call and the projected teacher remain differentiable. The target and embedding table were frozen in the experiment.
+
+Run the [history tests](../../tests/test_hsm_history.py) with `python -m unittest draftfit.research.tests.test_hsm_history`. They compare vector selection and input gradients against explicit indexing, then check that detaching changes gradient paths without changing forward values.
+
+### Compare on a collated EAGLE3 batch
+
+Use the full-width draft, frozen target head, collator and observed loss mask in the calibration example below. This example takes a batch's tensor dictionary and document IDs. Seed the generator once per training run. The native comparator calls the existing strategy separately.
+
+```python
+import torch
+from draftfit.research.papers.hidden_state_mixing.probe import (
+    fixed_grid_states, history_states,
+)
+
+
+def grid_loss(draft, head, tensors, docs, rng, *, uniform, detach):
+    args = draft, tensors["input_ids"], tensors["hidden_state"], docs
+    if uniform:
+        outputs = history_states(*args, steps=3, generator=rng, detach_history=detach)
+    else:
+        outputs = fixed_grid_states(*args, [docs >= 0] * 2, detach_history=detach)
+    active = tensors["loss_mask"][:, :-1].bool()
+    if not active.any():
+        raise ValueError("No observed anchor")
+    target = head.fc(tensors["target"][:, 1:][active]).float().softmax(-1).detach()
+    return sum(
+        0.8**i * torch.nn.functional.cross_entropy(
+            draft.compute_logits(h[:, :-1][active]).float(), target
+        )
+        for i, h in enumerate(outputs)
+    )
+```
+
+### Two evaluation cohorts
+
+At the same 96 updates, increasing the natural training set from 48 repeated paragraphs to 192 unique ones still gave 9 / 0 / 0 on the 64 calibration prefixes. Completing each 12-token training prefix greedily with SmolLM2-135M gave 7 / 1 / 0 at step 48 and **16 / 3 / 0 at step 96**, with three different documents reaching the second proposal. This passed the existing minimum of two documents. We then froze the training set and update count.
+
+| Training path | Accepted, seeds 29 / 17 / 43 | Total over 576 blocks | Accepted, seeds 71 / 83 / 97 | Total over 768 blocks |
+| --- | ---: | ---: | ---: | ---: |
+| Native cached TTT | 45 / 52 / 48 | 145 | 70 / 75 / 73 | 218 |
+| Latest pass only | 48 / 47 / 53 | 148 | 85 / 77 / 72 | 234 |
+| Latest pass, stop gradient | Not run | — | 77 / 78 / 75 | 230 |
+| Uniform history | 53 / 52 / 52 | 157 | 74 / 81 / 73 | 228 |
+| Uniform history, stop gradient | 55 / 52 / 63 | 170 | 69 / 63 / 66 | 198 |
+
+Count correct greedy proposals through the first mismatch (exclusive) or EOS (inclusive), at most three, excluding the target bonus. Both cohorts use four prefix lengths per paragraph (8, 12, 16, 20). The same prefixes repeat across seeds. We added the latest-pass stop control in the second cohort to isolate mixing from gradient truncation. In that cohort stopping gradients hurt uniform history at every seed. Both seeds and documents changed between cohorts, so the reversal cannot be attributed to either alone. The cache-free arms isolate the two switches; native TTT also changes the cache and anchor layout. No variant consistently improved on native TTT and the latest-pass control without losing first-position matches. No serving test ran.
+
+On CPU (Torch 2.11.0, Transformers 5.8.1), all 27 runs took 96 finite AdamW updates at 0.001 with batch two, a frozen full-width readout and embeddings, and the same training order. The initial losses matched exactly for each pair differing only in detachment. Use the full-greedy setup below. Set the generator seed to the run seed plus 500. For seed 29 preserve the calibration initialization; for the other seeds set the seed immediately before draft construction. The following zero-based WikiText2 raw indices fix training order and cohort membership. Keep training text unstripped and strip validation paragraphs before tokenization.
+
+<details><summary>Training and validation rows</summary>
+
+Training
+
+```text
+22431 27248 4872 21181 20899 28209 17870 4224 466 31911 32379 24767
+32986 22152 36492 23123 31116 26432 19132 1192 11316 1168 17598 4252
+31763 1680 28148 17835 14404 171 11034 9574 27344 23578 9386 14591
+4232 667 26189 26221 26254 4317 9636 13959 19915 19513 31086 35631
+3232 4711 31040 18053 20605 33404 15351 27129 23596 10423 15713 21704
+29071 26688 2429 26084 8874 24469 15923 16002 24155 30465 14284 10490
+24725 17456 11562 34888 15374 5795 2516 16608 30419 28867 12785 17087
+35750 25976 24120 1687 7363 35370 24880 3547 30005 7400 35007 6328
+28512 36232 6422 11443 32000 12585 7220 19626 4201 13724 14710 16508
+17968 28866 35430 2757 9068 12914 25676 35109 33361 30859 31830 7664
+16924 29423 373 719 6809 26012 9608 32639 6546 28665 27010 17009
+19559 12960 24216 10232 24147 13000 25039 11521 19974 24900 30440 18424
+25154 24213 27442 19039 6681 3237 16017 8714 3131 9812 11774 7028
+8140 33602 20150 3187 4630 11063 11784 5786 32977 17164 26256 1252
+3592 30126 15300 24027 10866 11271 15269 35697 18011 6270 15870 7209
+111 4272 10211 23732 11743 570 13073 2830 21354 21909 22256 33315
+```
+
+Validation, first cohort
+
+```text
+830 1117 2216 117 2268 1599 769 3055 1879 1806 247 3378
+2354 2141 3380 2452 3522 3131 1391 3132 2157 1242 900 705
+3024 1198 2409 3516 999 203 3257 1912 567 189 1900 2960
+135 2054 1678 3447 2486 721 1397 919 1578 1379 3438 2603
+```
+
+Validation, second cohort
+
+```text
+2461 1582 1494 1076 725 2394 805 3694 1253 2198 2823 1121
+857 1030 2145 763 2191 2052 1403 3234 3227 1637 723 204
+2434 775 2261 666 1668 464 416 852 2827 1048 3215 3685
+551 3645 3286 3023 2861 2792 2775 3640 2969 3569 3054 1856
+3607 1360 738 1307 2613 2047 3584 1768 1904 2323 3500 1430
+69 1347 1721 1711
+```
+
+</details>
+
+## Original matched acceptance check
 
 The predeclared promotion criterion was a strictly higher mean accepted length with no
 first-position regression. **Neither arm won.** Both accepted one first proposal across
@@ -370,7 +468,7 @@ For the greedy runs, keep the first 12 natural training tokens and let the froze
 
 To reproduce, run the calibration block above once per full-width mode: `python calibration.py MODEL_DIR TRAIN_PARQUET full-natural` and `python calibration.py MODEL_DIR TRAIN_PARQUET full-greedy`. Omit the mode to reproduce the earlier 96-wide experiment.
 
-No new HSM arm, fresh validation, CUDA or serving test ran. Next compare more distinct training paragraphs against repeated passes at the same number of updates and tokens. Keep the calibration requirement fixed; run the paired HSM comparison on fresh validation only if the native baseline qualifies.
+The [expanded training comparison](#two-evaluation-cohorts) above follows this earlier screen. The original plan was to run the paired HSM comparison on fresh validation only if the native baseline qualifies.
 
 ## Sources
 
@@ -378,4 +476,4 @@ No new HSM arm, fresh validation, CUDA or serving test ran. Next compare more di
 - [ModelOpt EAGLE implementation](https://github.com/NVIDIA/Model-Optimizer/blob/27a504479bc0a615fadade6e8a9759041d778f0b/modelopt/torch/speculative/plugins/hf_eagle.py#L819), Apache-2.0.
 - [Megatron-LM implementation](https://github.com/NVIDIA/Megatron-LM/blob/af8eef5e3e3fc3698b062162ca7356f825c99c8f/megatron/core/transformer/multi_token_prediction.py#L107), BSD three-clause terms for this file.
 
-The core prototype and default unit tests use no external weights. The optional local-target trace and matched check used the pinned pretrained target above. The arXiv submission history was rechecked on December 7, 2026: v1 (November 25) was still the latest version.
+The core prototype and default unit tests use no external weights. The optional local-target trace and matched check used the pinned pretrained target above. The arXiv submission history was rechecked on December 12, 2026: v1 (November 25) was still the latest version.

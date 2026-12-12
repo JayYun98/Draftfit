@@ -27,6 +27,24 @@ def mix_previous_step(teacher, draft, documents, replace):
     return torch.cat((teacher[:, :1], tail), dim=1)
 
 
+def sample_history(teacher, outputs, documents, *, generator, detach_history=False):
+    """Draw one whole aligned vector per token from teacher and all prior passes.
+
+    A pass on the fixed grid consumes x[j+1], so its output at j is an
+    alternative to the teacher at j+1, regardless of the pass number.
+    """
+    if not outputs:
+        raise ValueError("history requires at least one draft output")
+    choices = torch.randint(
+        len(outputs) + 1, documents.shape, generator=generator, device=teacher.device
+    )
+    selected = teacher
+    for depth, output in enumerate(outputs, 1):
+        source = output.detach() if detach_history else output
+        selected = mix_previous_step(selected, source, documents, choices == depth)
+    return selected
+
+
 def document_attention(documents):
     """Build the SDPA visibility mask and local rotary positions for packed rows."""
     if documents.ndim != 2 or documents.dtype not in (torch.int32, torch.int64):
