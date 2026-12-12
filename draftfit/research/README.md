@@ -18,6 +18,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [DICE token ranking](papers/dice/README.md) | CPU fixture checks a draw-dependent rank reversal and probabilities against a softmax reference. | Single prefix only; no tree verifier or speed measurement. |
 | [Draft calibration](papers/draft_calibration/README.md) | Sampled and verified full-vocabulary proposals on disjoint SmolLM2 requests; stale proposal probabilities biased the output. | Baseline temperature won calibration; no native DSpark or serving result. |
 | [DForkTree](papers/dforktree/README.md) | CPU scoring matched a CUDA formula on fixtures and small-model inputs. | No GPU tree builder, verifier or speed measurement. |
+| [Hidden state mixing](papers/hidden_state_mixing/README.md) | Whole-vector history sampling, document boundaries and gradient routing tested. [Two cohorts](papers/hidden_state_mixing/README.md#two-evaluation-cohorts) compared 27 training runs. | The advantage of stopping recurrent gradients reversed on the second cohort. No serving result. |
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
 | [NgramRL](papers/ngramrl/README.md) | Memory tests and an A100 reference run found fewer target calls on repeated text. | Cold and changed inputs did not show the same benefit. |
