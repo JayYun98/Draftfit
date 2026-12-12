@@ -58,3 +58,53 @@ python check_checkpoint.py --draft "${trained:?set trained to the released CPA c
 ```
 
 The checker must reject the plain DFlash directory and accept the released CPA layout with top-16 candidates. It checks metadata and file presence only. Then strictly load the actual selector dimensions and weights with its matching drafter, compare full-block direct and compiled results, and test accelerator and target-verifier parity. Training, held-out acceptance, target-only generation equality, serving and speed remain untested. This probe does not add a Draftfit training method or inference backend.
+
+## Small-model controls
+
+The separate [training experiment](controls.py) checks whether a compiled
+selector improves a frozen parallel draft. It uses the author's zero-initialized
+correction and history terms, not the perturbed one-block fixture above. In the
+[earlier Qwen pilot](https://github.com/JayYun98/Draftfit/pull/30#issuecomment-7604904835)
+only 31 training labels were reachable. The fitted top-three head matched two
+test tokens against ten for unary selection. We changed the target, drafter,
+shortlist and data size together. This experiment cannot attribute the change
+between pilots to any single factor.
+
+Use Python 3.12, Torch 2.11.0, Transformers 5.8.1 and PyArrow on CPU.
+Supply the two pinned author files from the preceding recipe, a local
+[SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2)
+snapshot, and the [WikiText-2 raw directory](https://huggingface.co/datasets/Salesforce/wikitext/tree/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1)
+with all three parquet splits. From the project root:
+
+```sh
+python -m draftfit.research.papers.cpa.controls \
+  --author author --model "$smol" --dataset "$wikitext" \
+  --indices docs/research/results/causal-losses-20261212-rows.json > counts.jsonl
+```
+
+The target supplies three greedy labels after a committed anchor. Each
+count stops at the first mismatch or EOS. The anchor and any bonus are
+excluded. The width-144 [NarrowSpec](../narrowspec/README.md) draft trains
+for 576 updates on 384 prefixes, then freezes. The rank-16, two-head selectors
+train for 192 updates each on 1,536 other prefixes (1,464 reachable labels).
+Only positions reachable via top-16 choices contribute to cross-entropy.
+Every selector passed strict reload and compiled walk vs teacher-prefix
+comparison (maximum absolute error 3.82e-6 or less).
+
+| Split (prefixes) | Unary | CPA | History disabled at evaluation | Trained without history | Shortlist ceiling |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development (384) | 126 | 150 / 157 / 142 | 143 / 155 / 132 | 138 / 152 / 139 | 359 |
+| Test (512) | 128 | 205 / 198 / 194 | 201 / 193 / 186 | 200 / 196 / 187 | 483 |
+| Confirmation (512) | 172 | 236 / 240 / 248 | 223 / 227 / 237 | 216 / 232 / 238 | 548 |
+
+Columns report totals in selector seed order 17, 29, 43. The three heads share
+one draft (seed 17). The second test panel uses the next 512 distinct prefixes
+with unchanged settings. All 16 previous pilot test rows were excluded.
+Average each paired difference over the three seeds, then resample prompts
+10,000 times with replacement (NumPy default RNG seed 31112) for a 95% percentile interval.
+The gain over unary was 0.139 [0.094, 0.186] and 0.135 [0.085, 0.186]
+tokens per prefix. Against the independently trained local head it was 0.009
+[-0.005, 0.024] and 0.025 [0.005, 0.046]. Most of the gain came from learning
+a correction. Evidence for the additional history term was mixed. These are
+single-block measurements on short WikiText contexts, not a replication of the
+paper's model scale, full training procedure, or device throughput.
