@@ -2,6 +2,40 @@
 
 **Yes on a small, randomly initialized CPU model.** We ran the first author’s narrow [SpecForge DFlash model](https://github.com/sgl-project/SpecForge/blob/d1f9b44d4115e36ed1a06be9d0b99e900a11569b/specforge/modeling/draft/models/dflash.py) with a 16-wide residual stream and 32-wide target tables. All 512 logits were bit-identical after a strict reload and rebinding the target tables. A separately serialized 16-wide vocabulary head differed from the original path by at most **2.09e-7** and gave the same eight greedy IDs.
 
+## Train and check the Draftfit block
+
+[WidthDraft](method.py) uses the native Qwen3 DFlash backbone with bias-free input and output adapters. The context projection reads every target tap at full width. The final RMSNorm runs before the output adapter. At equal widths, both adapters are identities. The caller supplies the target embeddings and bias-free readout. The research state dictionary contains the body and adapters only; it is not an upstream checkpoint format.
+
+Run `python -m unittest draftfit.research.tests.test_narrowspec`. The [tests](../../tests/test_narrowspec.py) check native equal-width parity, strict reload, a missing adapter, folded logits and gradients. For a single unpadded block with target-width embeddings, concatenated context taps and combined context-plus-block positions:
+
+```python
+from draftfit.research.papers.narrowspec.method import WidthDraft
+
+draft = WidthDraft(config, target_width=576)
+hidden = draft(embeddings, context, positions)
+logits = hidden @ readout.T
+normalized = draft.block_states(embeddings, context, positions)
+folded_logits = normalized @ draft.folded_weight(readout).T
+```
+
+### Training results
+
+We trained 18 one-layer drafts on CPU with a frozen [SmolLM2-135M target](../draft_calibration/README.md#run-the-experiment). Each cell counts correct greedy proposals through the first mismatch (exclusive) or EOS (inclusive), excluding the target bonus. Each seed used the same 128 validation prefixes. No untrained draft accepted a first proposal.
+
+| Draft width | Trainable parameters | 192 steps, seeds 17 / 29 / 43 | Total | 576 steps, same seeds | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 576 | 3,873,120 | 20 / 16 / 17 | 53 | 12 / 33 / 37 | 82 |
+| 288 | 1,549,536 | 18 / 13 / 20 | 51 | 27 / 36 / 20 | 83 |
+| 144 | 595,104 | 21 / 17 / 10 | 48 | 36 / 34 / 27 | 97 |
+
+The smallest draft used 84.6% fewer trainable parameters, excluding target tables. Its relative acceptance changed direction across schedules and seeds. The longer run also changed the learning-rate schedule. These results do not establish a preferred width, equivalent quality or a speed gain.
+
+Use [WikiText2 raw and the validation row IDs](../../../../docs/research/results/causal-losses-20261212.md#controlled-inputs-and-updates) from the causal comparisons (`draft_validation`). Shuffle training row indices with Python `random.Random(23835)`, strip text, skip headings starting with `=` and rows shorter than 200 characters. Keep the first 384 distinct 16-token prefixes without validation overlap. Tokenize without special tokens. Read target layers 0, 15 and 29. Feed the target's greedy bonus and three placeholders (ID 0) through its embedding, then predict the next three target-greedy tokens in parallel. No future target token is an input. The combined context and block positions are 0–19.
+
+Use SDPA, head dimension 48, width/48 query heads, width/144 KV heads, MLP dimension twice the width and a block size of four. Minimize cross entropy against greedy IDs through EOS, batch four. Generate each epoch's order using successive `torch.randperm` calls from one generator per seed. AdamW uses weight decay 0.01 and gradient clipping at 1. The two-epoch run uses 0.001 throughout. The six-epoch follow-up warms up linearly to 0.001 for 24 updates and decays to zero with a cosine schedule.
+
+On macOS CPU (Torch 2.11.0, Transformers 5.8.1), strict in-memory state reload preserved each endpoint's last-batch hidden outputs exactly. The ordinary and folded heads agreed on greedy IDs at all 384 held-out positions per endpoint. The largest absolute logit difference was 4.39e-5. This exceeds the smaller random fixture's 2e-5 threshold below; exact greedy agreement does not imply floating-point equality. No production export, serving parity or timing test ran.
+
 ## What was compared
 
 [Valliappan et al., NarrowSpec (v1)](https://arxiv.org/html/2611.23835v1) narrow the residual stream. At its input, an adapter maps target-width embeddings to draft width. A separate projection reads the concatenated target features. At its output, let `z` be the **already normalized** draft vector, `A` the bias-free output adapter and `W` the frozen target head. The two-stage readout is `W(Az)`; a head with weights `W @ A` computes the same linear map on `z`. Moving normalization between the two projections changes that map.
@@ -123,12 +157,12 @@ PYTHONPATH=specforge-src .venv/bin/python check_narrow.py
 
 ## Sources, rights and remaining gate
 
-As of December 8, 2026, the [arXiv record](https://arxiv.org/abs/2611.23835) lists v1, with no withdrawal and a CC BY 4.0 paper license. Three first-author PRs were open. Only the SpecForge revision ran here:
+As of December 12, 2026, the [arXiv record](https://arxiv.org/abs/2611.23835) lists v1, with no withdrawal and a CC BY 4.0 paper license. The first author’s Model Optimizer work has merged. [Its width contract](https://github.com/NVIDIA/Model-Optimizer/blob/b8820e639ee18b4af681c0948e64c388e53e7736/examples/speculative_decoding/doc/dflash.md#L199) keeps context taps at target width and excludes DFlash2. We implemented that layout independently. Only the SpecForge code ran as an upstream reference:
 
 | Author change | Revision inspected | License at that revision |
 | --- | --- | --- |
 | [SpecForge #1259](https://github.com/sgl-project/SpecForge/pull/1259), model and export changes | `d1f9b44d4115e36ed1a06be9d0b99e900a11569b` | [MIT](https://github.com/sgl-project/SpecForge/blob/d1f9b44d4115e36ed1a06be9d0b99e900a11569b/LICENSE) |
-| [SGLang #54229](https://github.com/sgl-project/sglang/pull/54229), serving with both adapters; folded head explicitly outside that PR | `4ddd666390443296ec0f736a34fdf3544c6e737e` | [Apache-2.0](https://github.com/sgl-project/sglang/blob/4ddd666390443296ec0f736a34fdf3544c6e737e/LICENSE) |
-| [NVIDIA Model Optimizer #3738](https://github.com/NVIDIA/Model-Optimizer/pull/3738), narrow training and export | `7cf2413a9b34cec40ca7de8e723eb97e86de8690` | [Apache-2.0 with third-party notices](https://github.com/NVIDIA/Model-Optimizer/blob/7cf2413a9b34cec40ca7de8e723eb97e86de8690/LICENSE) |
+| [SGLang #54229](https://github.com/sgl-project/sglang/pull/54229), serving with both adapters; folded head explicitly outside that PR | `bd9c9b2f030fca7b5fec15b94727cf847ea4a623` | [Apache-2.0](https://github.com/sgl-project/sglang/blob/bd9c9b2f030fca7b5fec15b94727cf847ea4a623/LICENSE) |
+| [NVIDIA Model Optimizer #3738](https://github.com/NVIDIA/Model-Optimizer/pull/3738), narrow training and export | `b8820e639ee18b4af681c0948e64c388e53e7736` | [Apache-2.0 with third-party notices](https://github.com/NVIDIA/Model-Optimizer/blob/b8820e639ee18b4af681c0948e64c388e53e7736/LICENSE) |
 
 We did not identify a downloadable, author-attributed **trained narrow checkpoint** tied to the paper in its linked resources or the inspected PRs. The full-width public baselines are not substitutes. To test a trained artifact, pin its config, narrow weights and matching target tables; strictly reload the narrow state, then repeat the folded-vs-unfolded comparison on identical real target features. That gate remains open. This guide does not add a Draftfit CLI method or establish training, export, serving, quantized parity, acceptance length or speed. DFlash2 and EAGLE-3 were not tested.
