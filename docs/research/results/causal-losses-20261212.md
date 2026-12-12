@@ -2,7 +2,7 @@
 
 **No consistent gain across three seeds.** REAL and D-REAL tied on total accepted proposals in two comparisons. On a pruned pretrained draft, training helped on average, but adding the D3D label correction did not beat uncorrected KL.
 
-These are controlled checks of [REAL](../../../draftfit/research/papers/real/README.md), [D-REAL](../../../draftfit/research/papers/dreal/README.md) and [D3D corrected KL](../../../draftfit/research/papers/d3d/README.md) in causal language models. They do not test a diffusion drafter, the complete D3D objective, or serving throughput.
+These are controlled checks of [REAL](https://github.com/JayYun98/Draftfit/blob/2071a4e780928739d90e05b7ac1b9347ed5919cd/draftfit/research/papers/real/README.md), [D-REAL](https://github.com/JayYun98/Draftfit/blob/2071a4e780928739d90e05b7ac1b9347ed5919cd/draftfit/research/papers/dreal/README.md) and [D3D corrected KL](https://github.com/JayYun98/Draftfit/blob/2071a4e780928739d90e05b7ac1b9347ed5919cd/draftfit/research/papers/d3d/README.md) in causal language models. They do not test a diffusion drafter, the complete D3D objective, or serving throughput.
 
 ## What we counted
 
@@ -41,7 +41,7 @@ The REAL mixture minus CE was +0.02995, −0.02520 and +0.01357 across seeds (me
 
 ## Controlled inputs and updates
 
-Use the [pinned SmolLM2 models](../../../draftfit/research/papers/draft_calibration/README.md#run-the-experiment) and [WikiText2 raw](https://huggingface.co/datasets/Salesforce/wikitext/tree/b08601e04326c79dfdd32d625aee71d232d685c3). [Row indices](causal-losses-20261212-rows.json) are zero-based within each split; all groups except `train` use the validation split. Strip surrounding whitespace only for `draft_validation`. Tokenize without special tokens. Natural NLL is the token-weighted next-token loss over 2,004 predictions in 32 separate rows truncated to 64 tokens, averaged across seeds. Lower is better.
+Use the [pinned SmolLM2 models](https://github.com/JayYun98/Draftfit/blob/2071a4e780928739d90e05b7ac1b9347ed5919cd/draftfit/research/papers/draft_calibration/README.md#run-the-experiment) and [WikiText2 raw](https://huggingface.co/datasets/Salesforce/wikitext/tree/b08601e04326c79dfdd32d625aee71d232d685c3). [Row indices](causal-losses-20261212-rows.json) are zero-based within each split; all groups except `train` use the validation split. Strip surrounding whitespace only for `draft_validation`. Tokenize without special tokens. Natural NLL is the token-weighted next-token loss over 2,004 predictions in 32 separate rows truncated to 64 tokens, averaged across seeds. Lower is better.
 
 - **L1.** Freeze a 135M target and its first eight layers as a separate teacher. Train all parameters of a four-layer copy on 64 fixed target paths. Batch four, learning rate 1e-4. Reload each endpoint and match the state digest.
 - **L2.** Rebuild each L1 CE endpoint, check the digest and restart AdamW at 1e-5. Batch four. CE and pure REAL share fresh target paths. D-REAL draws from the current draft.

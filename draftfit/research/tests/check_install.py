@@ -78,7 +78,7 @@ def check_resources(exported):
 
     for directory in ("docs/research", RECIPES):
         for path in (SOURCE / directory).rglob("*"):
-            if path.suffix in (".md", ".json", ".yaml", ".yml"):
+            if path.suffix in (".md", ".json", ".yaml", ".yml", ".csv"):
                 name = path.relative_to(SOURCE)
                 assert (exported / name).read_bytes() == path.read_bytes(), name
     for name in (
