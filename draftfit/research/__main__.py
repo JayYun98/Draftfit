@@ -11,13 +11,17 @@ from .runner import plan, run
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["cpa-probe"]:
+        from .papers.cpa.probe import main as cpa_main
+
+        return cpa_main(argv[1:])
     if argv[:1] == ["intake"]:
         from .intake import main as intake_main
 
         return intake_main(argv[1:])
     parser = argparse.ArgumentParser(
         description="Run an experimental research recipe",
-        epilog="Track literature with: draftfit research intake --help",
+        epilog="See also: draftfit research intake --help; draftfit research cpa-probe --help",
     )
     parser.add_argument("-c", "--config")
     parser.add_argument("--plan", action="store_true")
