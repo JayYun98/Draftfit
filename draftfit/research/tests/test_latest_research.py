@@ -69,6 +69,27 @@ class LatestResearchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dimensions"):
             restored.retrieve("alice", [1, 0])
 
+    def test_exact_cosine_survives_roundtrip(self):
+        memory = SpecMemMemory(threshold=1.0)
+        memory.add_verified("user", "first", [1, 1], [5])
+        memory.load_state_dict(json.loads(json.dumps(memory.state_dict())))
+        self.assertEqual(memory.retrieve("user", [1, 1])[0], (5,))
+
+    def test_verified_vector_replaces_stale_alias_before_eviction(self):
+        memory = SpecMemMemory(capacity=2)
+        memory.add_verified("u", "other", [0, 1], [7])
+        memory.add_verified("u", "old", [1, 0], [9])
+        memory.add_verified("u", "new", [2, 0], [12])
+        self.assertEqual(memory.retrieve("u", [1, 0])[0], (12,))
+        self.assertEqual(memory.retrieve("u", [0, 1])[0], (7,))
+        self.assertEqual(memory.retrieve("v", [1, 0])[1]["source"], "schema")
+        # Replay the old serialization order, oldest to newest.
+        state = json.loads(json.dumps(memory.state_dict()))
+        state["users"][0][1] = [["a", [[1, 0], [9]]], ["b", [[1, 0], [12]]]]
+        memory.load_state_dict(state)
+        self.assertEqual(memory.retrieve("u", [1, 0])[0], (12,))
+        self.assertEqual(len(memory.users["u"]), 1)
+
     def test_real_target_memory_verify_rejection_caps_and_eos(self):
         target = target_model()
         ids = torch.tensor([[1, 2, 3]])
@@ -224,6 +245,18 @@ class LatestResearchTest(unittest.TestCase):
             self.assertTrue(
                 all(row["writeback"]["stored"] for row in result["answers"])
             )
+            # The optional query label must not collapse two directions into one.
+            for row, vector in zip(rows, ([1, 0], [0, 1], [1, 0])):
+                row.update(user_id="alice", query="same label", query_embedding=vector)
+            data.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            original = config.output_dir
+            config.output_dir = str(root / "same_label")
+            same_label = run(config)
+            self.assertEqual(
+                [row["retrieval"]["source"] for row in same_label["answers"]],
+                ["schema", "schema", "user"],
+            )
+            config.output_dir = original
             with self.assertRaises(FileExistsError):
                 run(config)
             config.output_dir = str(root / "capped")

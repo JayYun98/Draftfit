@@ -1,6 +1,6 @@
 # ValuSpec
 
-[ValuSpec](https://arxiv.org/abs/2610.31338v1) scores proposed branches with a frozen
+[ValuSpec](https://arxiv.org/abs/2610.31338v2) scores proposed branches with a frozen
 autoregressive model. This [independent
 implementation](../../NOTICE.md#independently-implemented-published-algorithms)
 calibrates a threshold on target-greedy traces. It scores each CAST leaf path, retains

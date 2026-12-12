@@ -1,6 +1,6 @@
 """Conditional ValuSpec branch scoring before CAST target verification.
 
-Independent reference implementation of arXiv:2610.31338v1. Our explicit
+Independent reference implementation of arXiv:2610.31338v2. Our explicit
 branch policy scores complete root-to-leaf paths and retains their ancestor
 union. CAST's independent marginal scores are never used as valuations.
 """

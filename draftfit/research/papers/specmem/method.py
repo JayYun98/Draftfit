@@ -1,4 +1,4 @@
-"""Bounded user-local retrieval with explicit shared seeds (arXiv:2610.31840v1)."""
+"""Bounded user-local retrieval with explicit shared seeds (arXiv:2610.31840v2)."""
 
 import math
 from collections import OrderedDict
@@ -10,10 +10,20 @@ def normalized_embedding(values):
     values = tuple(float(x) for x in values)
     if not values or any(not math.isfinite(x) for x in values):
         raise ValueError("query embeddings must be finite nonempty vectors")
-    norm = math.sqrt(sum(x * x for x in values))
+    norm = math.hypot(*values)
     if not math.isfinite(norm) or norm == 0:
         raise ValueError("query embeddings must have a finite positive norm")
+    # Avoid re-rounding a normalized vector each time a snapshot is restored.
+    if abs(norm - 1.0) <= math.ulp(1.0):
+        return values
     return tuple(x / norm for x in values)
+
+
+def _cosine(a, b):
+    if a == b:
+        return 1.0
+    score = math.fsum(x * y for x, y in zip(a, b))
+    return max(-1.0, min(score, 1.0))
 
 
 class SpecMemMemory:
@@ -70,9 +80,14 @@ class SpecMemMemory:
         ):
             raise ValueError("user and query keys must be nonempty strings")
         values = self._tokens(tokens)
-        entry = (self._embedding(embedding), values)
+        vector = self._embedding(embedding)
         store = self.users.setdefault(user, OrderedDict())
-        store[query_key] = entry
+        # Older snapshots and callers may label the same direction differently.
+        # Replace the stale call before applying the capacity limit.
+        duplicate = next((key for key, (v, _) in store.items() if v == vector), None)
+        if duplicate is not None:
+            del store[duplicate]
+        store[query_key] = (vector, values)
         store.move_to_end(query_key)
         while len(store) > self.capacity:
             store.popitem(last=False)
@@ -93,9 +108,9 @@ class SpecMemMemory:
             if not entries:
                 continue
             key, (vector, tokens) = max(
-                entries, key=lambda row: sum(a * b for a, b in zip(query, row[1][0]))
+                entries, key=lambda row: _cosine(query, row[1][0])
             )
-            score = sum(a * b for a, b in zip(query, vector))
+            score = _cosine(query, vector)
             if score >= self.threshold:
                 if source == "user":
                     store.move_to_end(key)

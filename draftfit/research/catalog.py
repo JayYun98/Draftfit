@@ -69,7 +69,7 @@ LATEST = [
     ),
     ("dice_ranking", "2611.27891v1", "cpu_position_draw_reference", None, None),
     ("ngramrl", "2610.32881v1", "native_synchronous_reference", None, None),
-    ("specmem", "2610.31840v1", "native_memory_reference", None, None),
+    ("specmem", "2610.31840v2", "native_memory_reference", None, None),
     (
         "session_lookup",
         "2611.19455v1",
@@ -77,7 +77,7 @@ LATEST = [
         "antalvdb/olifant-speculative",
         "6d7d17fe37bbfca6e4f0c1e2ca6f8f4c0d853ab8",
     ),
-    ("valuspec", "2610.31338v1", "cast_conditional_branch_filter", None, None),
+    ("valuspec", "2610.31338v2", "cast_conditional_branch_filter", None, None),
     ("rift", "2610.31098v1", "native_kv_recompute_reference", None, None),
     (
         "treewy",
