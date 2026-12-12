@@ -69,6 +69,9 @@ reuse license. MoE-SpAc's public MIT preview differs from its v2 policy;
 the preview engine is not imported by the native trace runner.
 Query-layout, acceptance-position and paired-timing diagnostics implement
 bounded numerical/measurement experiments, not the papers' original engines.
+The SpecMem and ValuSpec references were subsequently checked against
+2610.31840v2 §3.3 and 2610.31338v2 §3. Their original implementation sources
+are listed above.
 
 ## ALR-IRA and Redline
 

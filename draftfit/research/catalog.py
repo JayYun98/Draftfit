@@ -28,6 +28,7 @@ DFORKTREE_SOURCE = {
 
 MFD_SOURCE_REVISION = "95040343de00f15aef8c6350a578c35e0cd53475"
 MFD_PAPER_REVISION = "2611.13017v1"
+VALUSPEC_PAPER_REVISION = "2610.31338v2"
 
 SOURCES = {
     "alr_ira": ("js-lee-AI/ALR-IRA", "fa473642d48ea2667675d706ca8f16a74111183e"),
@@ -77,7 +78,7 @@ LATEST = [
         "antalvdb/olifant-speculative",
         "6d7d17fe37bbfca6e4f0c1e2ca6f8f4c0d853ab8",
     ),
-    ("valuspec", "2610.31338v2", "cast_conditional_branch_filter", None, None),
+    ("valuspec", VALUSPEC_PAPER_REVISION, "cast_conditional_branch_filter", None, None),
     ("rift", "2610.31098v1", "native_kv_recompute_reference", None, None),
     (
         "treewy",
