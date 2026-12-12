@@ -1,4 +1,4 @@
-# SpecSearch: replaying static policy choices on MI300X
+# SpecSearch: replay static policies and train a compact selector on MI300X data
 
 On the 12 published MI300X workloads, two selectors pick the fastest static policy eight times each.
 Their misses differ: the inverse-distance weighting (IDW) selector retains 99.48% of the static ceiling on average;
@@ -22,49 +22,15 @@ Weight each workload equally. The fixed-length comparator uses the better measur
 
 Before scoring, require all 24 default SD values in Table III to match the k=15 values in Table XIV.
 As a negative control, reverse Table III's two default KV columns: the same check must reject the join.
-Run this offline example with Python 3:
+The [transcribed inputs](measurements.py) include all 24 overlapping cells. The [tests](../../tests/test_specsearch.py) check the reversed join, the loss gradient and held-out data isolation.
+
+From the project root, run the [CPU experiment](method.py):
 
 ```sh
-python3 - <<'PY'
-from statistics import mean
-
-# cap B | Table III: AR pair, default SD pair | Table XIV: k=3,7,15 pairs | Table XVI: IDW, Jev
-# Each pair is fp16 then fp8 KV. Rates are integers in units of 0.01 thousand tokens/s.
-# Action indices 0..7 address the AR, k=3, k=7, k=15 pairs in that order.
-rows = """
-256 8 188 190 426 455 349 375 432 463 426 455 5 6
-256 32 515 575 718 814 815 890 835 912 718 814 5 3
-256 64 821 934 845 893 1069 1130 1009 1128 845 893 5 3
-256 128 1198 1391 938 1013 1315 1421 1235 1253 938 1013 3 3
-1024 8 181 186 358 418 294 347 368 431 358 418 5 6
-1024 32 392 484 609 689 701 815 703 813 609 689 5 3
-1024 64 585 716 721 853 846 965 855 989 721 853 5 3
-1024 128 832 1076 814 1013 954 1192 936 1075 814 1013 3 3
-2048 8 175 181 342 403 264 319 338 401 342 403 5 7
-2048 32 314 393 550 647 580 670 639 679 550 647 5 5
-2048 64 462 573 639 748 688 820 686 776 639 748 5 3
-2048 128 605 879 690 891 762 904 771 858 690 891 3 3
-""".strip().splitlines()
-cells = [list(map(int, row.split())) for row in rows]
-keys = {(r[0], r[1]) for r in cells}
-assert len(cells) == len(keys) == 12
-assert keys == {(cap, b) for cap in (256, 1024, 2048) for b in (8, 32, 64, 128)}
-
-def matches(reverse):
-    return sum(x == y for r in cells for x, y in
-               zip(r[4:6][::-1] if reverse else r[4:6], r[10:12]))
-
-assert (matches(False), matches(True)) == (24, 0)
-for name in ("IDW", "Jev", "best KV at k=15"):
-    ratios = []
-    for row in cells:
-        rates = row[2:4] + row[6:12]
-        chosen = {"IDW": rates[row[12]], "Jev": rates[row[13]],
-                  "best KV at k=15": max(rates[-2:])}[name]
-        ratios.append(chosen / max(rates))
-    print(name, ratios.count(1), f"{100 * mean(ratios):.2f}%")
-PY
+python -m draftfit.research.papers.specsearch.method
 ```
+
+The command needs PyTorch and no downloads. It prints the following replay, then trains seven small models in memory. Action indices 0–7 refer to AR, k=3, k=7 and k=15 in that order, each with fp16 KV first and fp8 second.
 
 | Choice | Rows at the printed maximum (of 12) | Mean fraction of static ceiling |
 | --- | ---: | ---: |
@@ -75,6 +41,21 @@ PY
 At cap 1,024 and concurrency 8, Jev chooses k=15 with fp16 KV (3.58 thousand tokens/s).
 IDW chooses k=7 with fp8 KV (4.31), the highest static mean. Counting wins hides the size of this miss.
 
+## Train the compact selector on one device
+
+[Appendix B](https://arxiv.org/html/2611.22296v1#A2) describes a compact numerical model.
+We have a complete eight-action table only for MI300X. To test generalization within that table, train without one output cap at a time (three folds) or without one concurrency level at a time (four folds). Each row receives one held-out prediction per split scheme. Fit a fresh fixed-action baseline on the same training rows by maximizing the mean fraction of the static ceiling. Ties favor the first action.
+
+| Held-out group | Compact: best rows / mean fraction | Fixed: best rows / mean fraction |
+| --- | ---: | ---: |
+| Output cap | 5 of 12 / 98.04% | 5 of 12 / 97.25% |
+| Concurrency | 7 of 12 / 96.81% | 3 of 12 / 92.35% |
+
+The compact selector retained more throughput on average in both splits. It still chose poorly on some rows: held out at concurrency 128 and cap 1,024, it chose k=15 with fp8 KV (10.13) instead of k=3 with fp8 KV (11.92).
+These splits reuse one set of rounded measurements. They do not test the paper's transfer across GPUs or permit a direct comparison with the saved zero-shot selectors.
+
+The ranker uses separate width-32 GELU encoders and a shared width-32 GELU scoring head. Our encoding scales log₂ concurrency and log₂ cap to [0,1] using the published grid, and represents an action by the SD flag, k/15 and the fp8 flag. We minimize the mean squared difference of centered log rates plus 0.1 times soft-target cross entropy (temperature 0.1 on both distributions). We use full batches, AdamW with learning rate 0.003 and weight decay 0.01, 900 updates per fold, seed 0, no residual correction. The encoding, layer layout, batching and splits are local choices. Results above used PyTorch 2.11.0 on macOS CPU.
+
 ## What the replay cannot recover
 
 [Table IX](https://arxiv.org/html/2611.22296v1#S6.T9) reports a 1.80% MI300X gap.
@@ -84,10 +65,10 @@ For each row, bound the ratio with the selected rate rounded down and the maximu
 This is a rounding bound, not a confidence interval. The calculation does not recover the authors' aggregation.
 To resolve the difference, obtain unrounded per-seed rates, the exact evaluation choices and the aggregation rule.
 
-As of December 5, 2026, arXiv lists v1. The [first author's publication page](https://selinyldrm.github.io/publication/specsearch)
+As of December 12, 2026, arXiv lists v1. The [first author's publication page](https://selinyldrm.github.io/publication/specsearch)
 links the paper. We could not verify an author code revision, software license, selector weights or raw seed logs.
 The article's [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/) covers the paper; no author software is included here.
 
 This replay uses calibration summaries from one GPU and one memory budget.
-It does not fit or run either selector, test memory feasibility, measure variability, or establish performance on another workload or device.
+It does not train Jev, run IDW, test memory feasibility, measure seed variability or establish performance on another device.
 GPU execution, token parity, dynamic scheduling and serving speed remain untested in Draftfit.
