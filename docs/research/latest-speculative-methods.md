@@ -1,5 +1,8 @@
 # Latest speculative decoding methods
 
+See the [December CPU replay](#december-cpu-replay) for follow-up checks of
+memory, replay, compression, diagnostics and numerical policies.
+
 ## Problem and scope
 
 Apply the twelve research notes selected by the user, starting from development
@@ -349,6 +352,77 @@ PYTHONPATH=. python scripts/research/run_latest_effects.py \
   --output outputs/new-latest-methods-effects --repetitions 3 \
   --max-gib 5.5 --min-free-gib 7
 ```
+
+## December CPU replay
+
+On 2026-12-12 we ran the full-prefix PyTorch reference in FP32 with eager
+attention on CPU (one compute thread, PyTorch 2.11.0, Transformers 5.8.1).
+This section reports new measurements separately from the historical GPU
+results above. For the other methods, see the [per-paper checks](../../draftfit/research/README.md).
+
+### Memory and replay
+
+Use the first 16 [validation prefixes](results/causal-losses-20261212-rows.json)
+from `draft_validation`, truncated to 16 tokens. Generate 16 greedy tokens
+per prompt with SmolLM2-135M, no early stopping. Offer at most four proposals
+per round to [the reference verifier](../../draftfit/research/reference_decode.py).
+Every row reproduced all 256 target tokens.
+
+| Proposal source | Target forwards | Proposed | Attempted | Accepted |
+| --- | ---: | ---: | ---: | ---: |
+| Empty NgramRL memory | 256 | 0 | 0 | 0 |
+| Same prompt and verified continuation in memory | 64 | 208 | 208 | 208 |
+| Recent session match | 66 | 218 | 209 | 206 |
+| ARR replay of the exact continuation | 64 | 208 | 208 | 208 |
+| ARR replay with the second token changed | 240 | 64 | 32 | 16 |
+
+NgramRL used orders two through five and a three-step window. Insert the prompt
+and verified tokens at step zero, query at one, and check that another scope
+is empty and the original expires at three. For session lookup prepend the
+previous prompt and answer to the current context and search recent matches
+of length two through five. For ARR use the width-five replay proposer;
+increment token two modulo 49,152 to force a mismatch. This isolates one-way
+replay, not revision quality. The repeat cases deliberately supply the
+answer as history and do not predict hit rates on unrelated requests.
+
+The four-position bins counted attempted tokens, excluding suffixes after
+rejection. We checked every recorded position against the committed tokens.
+On the first two warm-memory prompts, one warmup and three paired repetitions
+each also matched autoregressive output. No timing extrapolation to native
+Apple Silicon serving is justified.
+
+### RIFT
+
+Use the first eight prefixes with a SmolLM2-360M target, 135M draft, eight
+greedy outputs, three proposals per round, observation window four and
+recent fraction 0.5. Budgets 32 and 8 both matched all 64 target tokens,
+accepted 45 of 57 attempted proposals and took 25 target forwards versus
+64 without proposals. At budget 8 the gathered context occupied 9,216,000
+bytes summed over the rounds, versus 21,795,840 bytes immediately before
+gathering. At budget 32 the corresponding totals were both 21,841,920.
+These sums describe active views, not peak memory. The draft still
+recomputed full history and attention before every gather.
+
+### Numerical and policy checks
+
+These independent CPU comparisons used seed 23835. None executed experts,
+measured device throughput or implemented a serving scheduler.
+
+- **TreeWY:** 128 random trees of one to 64 nodes, two heads, key dimension
+  eight and value dimension six. Normalize queries and keys before the solve.
+  Compare every output and one committed state per tree to a serial FP64
+  parent-state recurrence. Maximum absolute error was below 2.2e-7.
+- **Redline:** for five configurations and 8 through 263 prompts, compare
+  validity and deployment against exact integer binomial tails at risk 1/8
+  with Holm family error 1/16. All 256 panels agreed.
+- **TableTune:** across 256 synthetic cost tables, batches 1–32 and draft
+  lengths 0–4, raw choices matched independent linear interpolation and
+  exhaustive goodput comparison. With hysteresis and merging disabled,
+  schedule compression and expansion preserved all 8,192 choices.
+- **MoE-SpAc:** across 256 windows of eight tokens routed to two of twelve
+  experts each, independently enumerate the four thresholds, filter by
+  transfer time and memory and minimize imbalance. All threshold or fallback
+  decisions agreed. This checks selection given the estimator's utilities.
 
 ## Primary references
 
