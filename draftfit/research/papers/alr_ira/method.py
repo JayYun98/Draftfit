@@ -79,6 +79,12 @@ def prepare(config, *, target=None):
     generator = torch.Generator().manual_seed(config.runtime.seed)
     device = next(target.parameters()).device
     settings = config.training
+    # Keep the primary draw identical across paired ALR and IRA runs.
+    offset_generator = generator
+    if settings.anchor_budget == "blocks":
+        offset_generator = torch.Generator().manual_seed(
+            generator.initial_seed() ^ 0x495241
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix=".alr-ira-", dir=destination.parent))
     count = rollouts = forward_calls = 0
@@ -122,7 +128,15 @@ def prepare(config, *, target=None):
                         : settings.anchors_per_sample
                     ]
                 ]
-                for original_anchor in chosen.tolist():
+                pairs = 0
+                if settings.in_rollout_anchors:
+                    if settings.anchor_budget == "blocks":
+                        # Eq. 4: replace half the drawn blocks, rounding down.
+                        pairs = len(chosen) // 2
+                        chosen = chosen[: len(chosen) - pairs]
+                    else:
+                        pairs = len(chosen)
+                for draw, original_anchor in enumerate(chosen.tolist()):
                     prefix = ids[: original_anchor + 1].unsqueeze(0).to(device)
                     full_ids, features, final, generated = rollout_features(
                         target,
@@ -134,11 +148,14 @@ def prepare(config, *, target=None):
                     rollouts += 1
                     forward_calls += generated + 1
                     anchors = [original_anchor]
-                    if settings.in_rollout_anchors:
+                    if draw < pairs:
                         # Eq. 4: offsets 2..block_size-2, all within this same rollout.
                         offset = int(
                             torch.randint(
-                                2, settings.block_size - 1, (), generator=generator
+                                2,
+                                settings.block_size - 1,
+                                (),
+                                generator=offset_generator,
                             )
                         )
                         if offset < generated:

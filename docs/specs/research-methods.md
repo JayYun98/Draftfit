@@ -54,6 +54,7 @@ four projects plus the latest-method ledger; inherited licenses are retained in
     "block_size": 16,
     "target_layer_ids": [1, 3, 5],
     "anchors_per_sample": 2,
+    "anchor_budget": "blocks",
     "in_rollout_anchors": true,
     "max_length": 2048
   },
@@ -69,6 +70,15 @@ continuations, then captures post-block/pre-final-norm taps and final normalized
 states in a final target forward. It does not mutate the input corpus. IRA may
 choose a secondary anchor inside that same rollout and reuse identical computed
 features without further target forwards. Stop IDs can shorten a rollout.
+
+For paired ALR/IRA runs, use `anchor_budget: blocks` on both arms. For
+`m = min(anchors_per_sample, eligible positions)`, ALR uses all m primaries;
+IRA uses the first ceil(m/2) draws and pairs the first floor(m/2) of those
+with a secondary. Offsets use a separate random stream. A stop before the
+secondary has a label reduces the emitted count; no extra rollout replaces it.
+The default `primaries` retains the original behavior: draw up to m primaries
+and add up to m secondaries. Local eligibility uses the next-token mask and
+the configured length limit, not the upstream padded batch sampler.
 
 This is a full-prefix reference producer for dense Llama/Qwen2/Qwen3 targets.
 It intentionally requires more forwards than a cached implementation. It records

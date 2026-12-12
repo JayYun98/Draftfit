@@ -94,6 +94,7 @@ class RolloutOptions(StrictConfigModel):
     block_size: int = Field(default=16, ge=4)
     target_layer_ids: list[int]
     anchors_per_sample: int = Field(default=2, gt=0)
+    anchor_budget: Literal["primaries", "blocks"] = "primaries"
     in_rollout_anchors: bool = True
     stop_token_ids: list[int] = Field(default_factory=list)
     max_length: int = Field(default=2048, gt=0)
