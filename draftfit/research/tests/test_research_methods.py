@@ -102,6 +102,45 @@ class ResearchIntegrationsTest(unittest.TestCase):
         actual = cast_generate(second, target, prompt, 7, [], budget=7, branch_k=2)
         self.assertTrue(torch.equal(actual, expected))
 
+    def test_osprey_checks_tap_order_and_missing_head_before_writing(self):
+        from safetensors.torch import load_file, save_file
+
+        from draftfit.research.osprey import convert
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source"
+            out = Path(directory) / "draft"
+            target_model().save_pretrained(source)
+            with self.assertRaisesRegex(ValueError, "ascending"):
+                convert(str(source), str(out), 1, 16, [1, 0, 2])
+            self.assertFalse(out.exists())
+
+            weights = source / "model.safetensors"
+            tensors = load_file(weights)
+            del tensors["lm_head.weight"]
+            weights.unlink()
+            save_file(tensors, weights)
+            with self.assertRaisesRegex(ValueError, "missing lm_head"):
+                convert(str(source), str(out), 1, 16, [0, 1, 2])
+            self.assertFalse(out.exists())
+
+            metadata = source / "config.json"
+            config = json.loads(metadata.read_text())
+            config["tie_word_embeddings"] = True
+            metadata.write_text(json.dumps(config))
+            convert(str(source), str(out), 1, 16, [0, 1, 2])
+            from draftfit.modeling.auto import AutoDraftModel
+            from draftfit.training.model_loading import load_draft_config_source
+
+            draft = AutoDraftModel.from_pretrained(
+                out, config=load_draft_config_source(str(out))
+            )
+            self.assertEqual(draft.config.num_hidden_layers, 1)
+            restored = load_file(out / "model.safetensors")
+            torch.testing.assert_close(
+                restored["lm_head.weight"], tensors["model.embed_tokens.weight"]
+            )
+
     def test_osprey_source_preservation_and_ttt_learning(self):
         from draftfit.algorithms.eagle3.model import OnlineEagle3Model
         from draftfit.modeling.auto import AutoDraftModel

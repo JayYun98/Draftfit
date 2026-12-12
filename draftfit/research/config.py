@@ -123,6 +123,17 @@ class ALRConfig(StrictConfigModel):
     output_dir: str
 
 
+def validate_osprey_taps(taps):
+    if (
+        len(taps) != 3
+        or any(type(i) is not int or i < 0 for i in taps)
+        or not taps[0] < taps[1] < taps[2]
+    ):
+        raise ValueError(
+            "Osprey requires three distinct ascending nonnegative target layer taps"
+        )
+
+
 class OspreyModel(StrictConfigModel):
     source_checkpoint: str
     num_layers: int = Field(default=2, gt=0)
@@ -133,11 +144,7 @@ class OspreyModel(StrictConfigModel):
 
     @model_validator(mode="after")
     def check_taps(self):
-        taps = self.target_layer_ids
-        if len(taps) != 3 or taps != sorted(set(taps)) or min(taps) < 0:
-            raise ValueError(
-                "Osprey requires three distinct ascending nonnegative target layer taps"
-            )
+        validate_osprey_taps(self.target_layer_ids)
         return self
 
 
