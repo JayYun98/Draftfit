@@ -1,6 +1,6 @@
-"""Phase-scoped PQ/QB tensor diagnostic; no unavailable HeteroSpec runtime import.
+"""Phase-scoped PQ/QB tensor diagnostic, independent of the RefBound runtime.
 
-arXiv:2610.03228v4. This verifies masks, GQA mapping and output ordering in
+arXiv:2610.03228v8. This verifies masks, GQA mapping and output ordering in
 floating-point attention only. It cannot validate GGML quantized reductions,
 graph caching, native reconciliation or endpoint token parity.
 """
@@ -41,8 +41,12 @@ def compare_layouts(
         or min(*q.shape, *k.shape, *v.shape) < 1
     ):
         raise ValueError("invalid query-layout tensor or query-specific mask shapes")
+    if mask.dtype == torch.bool or mask.is_complex():
+        raise ValueError("expected a real additive mask, not a visibility mask")
+    bias = mask.float()
     if (
         any(not torch.isfinite(t).all() for t in (q, k, v))
+        or (torch.isfinite(mask) & ~torch.isfinite(bias)).any()
         or torch.isnan(mask).any()
         or torch.isposinf(mask).any()
     ):
@@ -61,7 +65,7 @@ def compare_layouts(
         groups, 1
     )
     scale = q.shape[-1] ** -0.5
-    pq_logits = torch.einsum("qhd,shd->hqs", q.float(), keys) * scale + mask[None]
+    pq_logits = torch.einsum("qhd,shd->hqs", q.float(), keys) * scale + bias[None]
     pq = torch.einsum("hqs,shv->qhv", pq_logits.softmax(-1), values)
     # Occupied queries become an explicit batch axis; each keeps its own mask.
     qb_logits = (
@@ -69,7 +73,7 @@ def compare_layouts(
             q.float().permute(1, 0, 2).unsqueeze(2), keys.permute(1, 2, 0)[:, None]
         )
         * scale
-        + mask[None, :, None]
+        + bias[None, :, None]
     )
     qb = (
         torch.matmul(qb_logits.softmax(-1), values.permute(1, 0, 2)[:, None])
@@ -101,6 +105,13 @@ def run_query_layout(config):
             if index >= config.data.max_samples:
                 break
             row = json.loads(line)
+            limit = torch.finfo(torch.float32).max
+            for values in row["mask"]:
+                for x in values:
+                    if type(x) not in (int, float):
+                        raise ValueError("expected numeric additive mask entries")
+                    if x != -torch.inf and not -limit <= x <= limit:
+                        raise ValueError("finite mask entries must fit in FP32")
             tensors = {
                 key: torch.tensor(
                     row[key],
