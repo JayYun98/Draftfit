@@ -39,7 +39,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [SpecMem](papers/specmem/README.md) | Memory isolation and reload tests; an A100 reference run reduced calls on a repeat case. | Lexical embeddings and a small workload limit the result. |
 | [TableTune](papers/tabletune/README.md) | CPU recipe checks table selection; recorded CUDA forward profiles exercised raw draft-length selection. | Predicted goodput is not measured serving throughput. |
 | [TreeWY](papers/treewy/README.md) | CPU/CUDA comparisons checked Gated DeltaNet state. | Full cache rollback and serving speed are unverified. |
-| [ValuSpec](papers/valuspec/README.md) | In the recorded CAST run, fallback matched baseline tokens after all candidates were rejected. | No speed gain was demonstrated. |
+| [ValuSpec](papers/valuspec/README.md#trained-cast-comparison) | On 128 prompts per trained draft, filtering reduced accepted tokens from 57 to 31 and 23 to 14. All packed checks matched greedy decoding. | Extra scorer calls; no speed measurement. |
 
 See the [reference-run measurements](../../docs/research/results/latest-methods-effects-20261028.json) and the [100-step comparison](../../docs/research/results/paper-components-small100-20261113.md) for workloads, revisions and controls. The [source catalog](catalog.py) also lists papers with no executable integration.
 

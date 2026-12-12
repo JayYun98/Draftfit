@@ -99,6 +99,7 @@ class LatestKVTreeTest(unittest.TestCase):
             )
 
     def test_valuspec_calibration_runner_and_split_guard(self):
+        from draftfit.research.catalog import source_catalog
         from draftfit.research.config import CastConfig
         from draftfit.research.runner import run
 
@@ -137,6 +138,8 @@ class LatestKVTreeTest(unittest.TestCase):
             )[0, 3:].tolist()
             self.assertEqual(result["answers"][0]["token_ids"], expected)
             self.assertEqual(result["valuation"]["calibration_count"], 1)
+            source = next(r for r in source_catalog() if r["project"] == "valuspec")
+            self.assertEqual(result["valuation"]["paper"], source["paper_revision"])
             (root / "cal.jsonl").write_text((root / "eval.jsonl").read_text())
             cfg.output_dir = str(root / "bad")
             with self.assertRaisesRegex(ValueError, "disjoint"):

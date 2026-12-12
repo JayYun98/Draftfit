@@ -6,6 +6,7 @@ import json
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from ...catalog import VALUSPEC_PAPER_REVISION
 from ...proposals import token_tuple
 from .method import ConditionalBranchFilter, conditional_score, lower_quantile
 
@@ -92,7 +93,7 @@ def prepare_filter(config, target, depth):
     threshold = lower_quantile(scores, options.delta)
     artifact = {
         "method": "valuspec",
-        "paper": "2610.31338v1",
+        "paper": VALUSPEC_PAPER_REVISION,
         "implementation": "conditional_leaf_branch_reference",
         "threshold": threshold,
         "delta": options.delta,

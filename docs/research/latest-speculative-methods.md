@@ -336,9 +336,10 @@ The [public aggregate receipt](results/latest-methods-effects-20261028.json)
 contains all individual timings, counters, exact responses, source/workload
 hashes and scoring rules. Raw logs and configurations remain local under
 `outputs/latest-methods-effects-20261028/`; all 11 result/log digests are retained.
-ValuSpec still has no trained-draft efficacy evidence; TreeWY/query layout remain
-numerical and MoE-SpAc remains policy-only. No new training or serving claim is
-made by this follow-up.
+This run used an untrained ValuSpec draft. A later
+[trained CAST comparison](../../draftfit/research/papers/valuspec/README.md#trained-cast-comparison)
+found fewer accepted proposals after filtering on both small targets.
+TreeWY/query layout remain numerical and MoE-SpAc remains policy-only.
 
 To repeat on independently confirmed spare capacity with a fresh output path:
 
