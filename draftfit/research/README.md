@@ -14,7 +14,9 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [ARR](papers/arr/README.md) | Replay and budget tests; the recorded math workload showed no quality gain. | Results do not establish a general improvement. |
 | [CAST](papers/cast/README.md) | Reference tree and verifier tests cover temperature and end-of-sequence handling. | No production serving parity claim. |
 | [D3D](papers/d3d/README.md) | Corrected targets, loss and gradients checked on CPU/CUDA; small-model training results were mixed. | Full recovery training and asynchronous serving are unverified. |
+| [D-REAL](papers/dreal/README.md) | CPU: exact tree gradients, EOS masks and [on-policy training with checkpoint replay](papers/dreal/README.md#train-and-resume-on-cpu). | Causal language models only. No packed offline trainer, native DFlash2 or serving result. |
 | [DICE token ranking](papers/dice/README.md) | CPU fixture checks a draw-dependent rank reversal and probabilities against a softmax reference. | Single prefix only; no tree verifier or speed measurement. |
+| [Draft calibration](papers/draft_calibration/README.md) | Sampled and verified full-vocabulary proposals on disjoint SmolLM2 requests; stale proposal probabilities biased the output. | Baseline temperature won calibration; no native DSpark or serving result. |
 | [DForkTree](papers/dforktree/README.md) | CPU scoring matched a CUDA formula on fixtures and small-model inputs. | No GPU tree builder, verifier or speed measurement. |
 | [Multi-Future Drafting](papers/mfd/README.md) | CPU tests check prefix ranking, ties and the installed recipe. | No mode training, GPU tree construction or target verification. |
 | [MoE-SpAc](papers/moe_spac/README.md) | CPU tests check policy decisions on traces. | Expert execution and offload are unverified. |
@@ -29,6 +31,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [Redline](papers/redline/README.md) | CPU tests exercise selection from supplied measurements and recipe output. | Selection does not benchmark the chosen configuration. |
 | [RIFT](papers/rift/README.md) | The A100 reference run reduced active cache size but ran slower. | Peak allocation did not fall; no serving speed gain established. |
 | [Session lookup](papers/session_lookup/README.md) | CPU tests compare 9,180 small cases with an independent oracle; the installed recipe checks the proposal. | No target verifier, energy or throughput measurement. |
+| [SpecSearch](papers/specsearch/README.md) | On 12 published MI300X workloads the compact model retained 98.04% of the static maximum by held-out output cap and 96.81% by held-out concurrency. | Single GPU table; no cross-device training or new GPU timings. The reported Jev gap remains unresolved. |
 | [SpecMem](papers/specmem/README.md) | Memory isolation and reload tests; an A100 reference run reduced calls on a repeat case. | Lexical embeddings and a small workload limit the result. |
 | [TableTune](papers/tabletune/README.md) | CPU recipe checks table selection; recorded CUDA forward profiles exercised raw draft-length selection. | Predicted goodput is not measured serving throughput. |
 | [TreeWY](papers/treewy/README.md) | CPU/CUDA comparisons checked Gated DeltaNet state. | Full cache rollback and serving speed are unverified. |
