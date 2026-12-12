@@ -1,12 +1,12 @@
 # Beam DFlash2: checkpoint layout and window-boundary parity
 
-The [Beam Model Technical Report](https://arxiv.org/abs/2611.26358v1) describes a DFlash2 drafter that shares its target’s embeddings and vocabulary head. **The ordinary Draftfit checkpoint loader rejects the published architecture name.** An explicit CPU adapter in this guide matched a separate reference calculation on a small five-layer forward. It does not install a loader or run Beam inference.
+The [Beam Model Technical Report](https://arxiv.org/abs/2611.26358v1) describes a DFlash2 drafter that shares its target’s embeddings and vocabulary head. **The ordinary Draftfit checkpoint loader rejects the published architecture name.** The opt-in [CPU probe](method.py) matched a separate reference calculation on a small five-layer forward. It pins the complete release config before deriving the small model. It does not register an alias or run Beam inference.
 
 ## Blocker / Repair / Verification
 
 - **Blocker:** the bundled MiniCPM DFlash2 config loads; the [unchanged Beam config](https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/blob/163b276be744c8ce2b8385ea85de54edb3088211/config.json) fails at architecture registration. A name change cannot check tensor layout, target taps or attention semantics.
-- **Repair tried:** construct a local DFlash2 instance explicitly. Compare its parameter names and shapes on the meta device against the actual safetensors header. All **81/81** released tensors have direct counterparts; no QKV packing is needed for Draftfit’s split projections. The reference concatenates Q/K/V and gate/up as in the [vLLM TP=1 mapping](https://github.com/vllm-project/vllm/blob/1fd30e4f6e8fd621ac68cf44fb36bfe710646a69/vllm/models/beam/nvidia/dflash2.py). Strictly load a reduced state by those names. Omission of the fusion weight must fail.
-- **Verification:** feed the same synthetic target taps (4, 16, 28, 40, 46), embeddings and head to both arms. The package uses its dense non-causal block mask. The FP32 reference enumerates each query’s visible keys from position `max(0, query - 4096 + 1)` through the block end. It runs the pinned [vLLM CPU convolution and selector edge functions](https://github.com/vllm-project/vllm/blob/1fd30e4f6e8fd621ac68cf44fb36bfe710646a69/vllm/model_executor/models/qwen3_dflash2.py); attention, packing and residual computation are independent CPU calculations. This does not execute a vLLM worker.
+- **Probe:** construct a local DFlash2 instance explicitly. Compare its parameter names and shapes on the meta device against the actual safetensors header. All **81/81** released tensors have direct counterparts; no QKV packing is needed for Draftfit’s split projections. The reference concatenates Q/K/V and gate/up as in the [vLLM TP=1 mapping](https://github.com/vllm-project/vllm/blob/a4eb68bdcf3aa39a805835f06c702869d9579d66/vllm/models/beam/nvidia/dflash2.py). Strictly load a reduced state by those names. Omission of the fusion weight must fail.
+- **Verification:** feed the same synthetic target taps (4, 16, 28, 40, 46), embeddings and head to both arms. The package uses its dense non-causal block mask. The FP32 reference enumerates each query’s visible keys from position `max(0, query - 4096 + 1)` through the block end. It runs the pinned [vLLM CPU convolution and selector edge functions](https://github.com/vllm-project/vllm/blob/a4eb68bdcf3aa39a805835f06c702869d9579d66/vllm/model_executor/models/qwen3_dflash2.py); attention, packing and residual computation are independent CPU calculations. This does not execute a vLLM worker.
 
 | Prefix tokens | Max absolute logit error | Max absolute selector edge error | Greedy proposals, both arms |
 | ---: | ---: | ---: | --- |
@@ -18,16 +18,16 @@ The preset gate required errors below 2e-4, identical top-three candidate sets a
 
 ## Repeat on CPU
 
-Use an empty directory, a POSIX shell, Git, curl, shasum and uv. Tested on macOS arm64 with Python 3.12.8. The probe keeps Beam’s five layers, tap order, window and logit cap but reduces widths, vocabulary, block length and selector size. It reads the header and two byte ranges of [Reflection’s BF16 draft](https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/tree/163b276be744c8ce2b8385ea85de54edb3088211). Only the first four ranks of the first 32 predecessor and successor rows enter the tiny forward. The remaining weights, target tables and taps are constructed. No full weight file, GPU or prompt is required.
+Start inside the Draftfit checkout containing this guide. Use a clean checkout, a POSIX shell, Git, curl, shasum and uv. Tested on macOS arm64 with Python 3.12.8. The probe keeps Beam’s five layers, tap order, window and logit cap but reduces widths, vocabulary, block length and selector size. It reads the header and two byte ranges of [Reflection’s BF16 draft](https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/tree/163b276be744c8ce2b8385ea85de54edb3088211). Only the first four ranks of the first 32 predecessor and successor rows enter the tiny forward. The remaining weights, target tables and taps are constructed. No full weight file, GPU or prompt is required.
 
 ```sh
 set -eu
-git init -q draftfit-src
-git -C draftfit-src fetch -q --depth 1 https://github.com/JayYun98/Draftfit.git 1d7484841f917654b7deb73044e87f2c1af6c8b1
-git -C draftfit-src checkout -q --detach FETCH_HEAD
-cp draftfit-src/configs/minicpm5-2b-dflash2.json native.json
+src=$(git rev-parse --show-toplevel)
+work=$(mktemp -d)
+cd "$work"
+cp "$src/configs/minicpm5-2b-dflash2.json" native.json
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python --no-deps ./draftfit-src
+uv pip install --python .venv/bin/python --no-deps "$src"
 uv pip install --python .venv/bin/python torch==2.11.0 transformers==5.8.1 safetensors==0.8.0 'pydantic>=2,<3'
 hf=https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/resolve/163b276be744c8ce2b8385ea85de54edb3088211
 curl -fsSL "$hf/config.json" -o beam.json
@@ -35,13 +35,13 @@ for pair in 'hdr 0-65535' 'predecessor.bin 2630392-2646775' 'successor.bin 80421
     set -- $pair
     curl -fsSL --range "$2" --max-filesize 131072 "$hf/model.safetensors?range=$2" -o "$1"
 done
-curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm/1fd30e4f6e8fd621ac68cf44fb36bfe710646a69/vllm/model_executor/models/qwen3_dflash2.py -o qwen.py
+curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm/a4eb68bdcf3aa39a805835f06c702869d9579d66/vllm/model_executor/models/qwen3_dflash2.py -o qwen.py
 shasum -a 256 -c <<'SUMS'
 baf609fba9dd9c8c42b5dd49deff50ee52d515ff8a25758ba166607b1385648b  beam.json
 5405f6f6d36f6cda727230e346eb47827fa69a4a576e2337c2ce307cfe61ee62  hdr
 b876200aa1db59c280f72f3ac356f389b51dd7df0fa2a9802ac98d2a042074ea  predecessor.bin
 f61d9cc799aad5e9dd2dbb6832f16fc71bbe4f484b6b5430240420193ac0e976  successor.bin
-ad979f22cd9bfeae8ee4ba640ac4f26f319264f915e8af869f693c5b9363137f  qwen.py
+91b675a53140ae268b071832f1cb7d5df157be6bf9f04475862edb75bc370276  qwen.py
 SUMS
 cat > check_beam.py <<'PY'
 import ast, json, struct
@@ -49,7 +49,8 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 from draftfit.training.model_loading import load_draft_config_source as load_config
-from draftfit.modeling.draft.dflash2 import DFlash2Config, DFlash2DraftModel
+from draftfit.modeling.draft.dflash2 import DFlash2DraftModel
+from draftfit.research.papers.beam.method import release_schema, probe_config, load_probe
 from draftfit.modeling.draft.dflash import extract_context_feature
 from draftfit.algorithms.common.dflash_family_model import create_dflash_sdpa_mask
 
@@ -68,28 +69,17 @@ except ValueError as e:
     check("draft architecture 'DFlash2BeamDraftModel' is not registered" in str(e), str(e))
 else:
     raise RuntimeError("Beam loader changed; reassess")
-# Private instance, explicitly select DFlash2; do not modify the registry.
-def model(cfg):
-    c = DFlash2Config(**cfg)
-    c._attn_implementation = "eager"
-    return DFlash2DraftModel(c).eval()
-
 b = Path("hdr").read_bytes()
 n = struct.unpack_from("<Q", b)[0]
 header = json.loads(b[8:8+n])
 header.pop("__metadata__")
-with torch.device("meta"):
-    schema = model(raw).state_dict()
-check({k:list(v.shape) for k,v in schema.items()} ==
-      {k:v["shape"] for k,v in header.items()}, "checkpoint key/shape mismatch")
+schema = release_schema(raw)
+check(schema == {k:v["shape"] for k,v in header.items()}, "checkpoint key/shape mismatch")
 check(all(v["dtype"] == "BF16" for v in header.values()), "released tensor type")
 taps = [4,16,28,40,46]
 check(raw["dflash_config"]["target_layer_ids"] == taps and raw["sliding_window"] == 4096, "layout")
-cfg = dict(raw, hidden_size=16, intermediate_size=32, head_dim=4, num_attention_heads=4,
-           num_key_value_heads=2, vocab_size=32, draft_vocab_size=32, pad_token_id=0,
-           eos_token_id=30, dflash_config=dict(raw["dflash_config"], mask_token_id=31,
-           block_size=4, conv_group_size=8, selector_top_k=3, selector_rank=4))
-m = model(cfg)
+cfg = probe_config(raw)
+m = DFlash2DraftModel(cfg)
 # Generate by released tensor name, not by local state iteration order.
 S = {}
 for k in sorted(header):
@@ -104,9 +94,9 @@ for side in ("predecessor","successor"):
     blob = bytearray(Path(side+".bin").read_bytes())
     S["candidate_selector."+side+"_codebook"] = torch.frombuffer(
         blob, dtype=torch.bfloat16).reshape(32,256)[:, :4].float().contiguous()
-m.load_state_dict(S, strict=True)
+m = load_probe(raw, S)
 try:
-    m.load_state_dict({k:v for k,v in S.items() if k!="fc.weight"}, strict=True)
+    load_probe(raw, {k:v for k,v in S.items() if k!="fc.weight"})
 except RuntimeError as e:
     check("Missing key" in str(e) and "fc.weight" in str(e), str(e))
 else:
@@ -220,7 +210,7 @@ for L in (4095,4096,4097):
                    "anchor":torch.tensor(anchor), "logits":expected.contiguous(),
                    "candidate_ids":ids.contiguous(), "edges":scores.contiguous(),
                    "path":torch.tensor(truth)}, "boundary.safetensors")
-        Path("tiny-config.json").write_text(json.dumps(cfg))
+        cfg.to_json_file("tiny-config.json", use_diff=False)
         for label,f,msk in [("no window",feats,torch.ones_like(mask)),
                 ("reverse taps",extract_context_feature(states,taps[::-1]),mask)]:
             delta = (logits(forward(f,msk))[1:]-local).abs().max().item()
@@ -255,4 +245,4 @@ PY
 
 A matching independent capture is the next gate; the reference file itself is not that capture. A native BF16 test also needs a rounding-matched reference and its own tolerance before claiming runtime parity.
 
-**Provenance (December 9, 2026).** The [v1 report](https://arxiv.org/abs/2611.26358) lists CC BY-SA 4.0 and no withdrawal. Reflection’s [draft card](https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/blob/163b276be744c8ce2b8385ea85de54edb3088211/README.md) and [target card](https://huggingface.co/reflection/Beam-1.0-501B-A23B/blob/c44fcf32af1019a6d7761d9bf3488dfec85d0b82/README.md) declare Apache-2.0. The target pin identifies the inspected repository revision; no target weights were loaded. The [engine license](https://github.com/vllm-project/vllm/blob/1fd30e4f6e8fd621ac68cf44fb36bfe710646a69/LICENSE) is Apache-2.0. The pin identifies the inspected implementation, not the paper’s benchmark commit. The recipe fetches upstream artifacts; this guide distributes neither their source files nor their weights.
+**Provenance (December 9, 2026).** The [v1 report](https://arxiv.org/abs/2611.26358) lists CC BY-SA 4.0 and no withdrawal. Reflection’s [draft card](https://huggingface.co/reflection/Beam-1.0-501B-A23B-DFlash2/blob/163b276be744c8ce2b8385ea85de54edb3088211/README.md) and [target card](https://huggingface.co/reflection/Beam-1.0-501B-A23B/blob/c44fcf32af1019a6d7761d9bf3488dfec85d0b82/README.md) declare Apache-2.0. The target pin identifies the inspected repository revision; no target weights were loaded. The [engine license](https://github.com/vllm-project/vllm/blob/a4eb68bdcf3aa39a805835f06c702869d9579d66/LICENSE) is Apache-2.0. The pin identifies the inspected implementation, not the paper’s benchmark commit. The recipe fetches upstream artifacts; this guide distributes neither their source files nor their weights.
