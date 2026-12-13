@@ -6,6 +6,7 @@ See the [verification index](../README.md) for results and remaining limits.
 
 | Task | Methods |
 | --- | --- |
+| Run a paper by revision | [Verification, loop, diffusion, trace and system references](reference_studies/README.md), [training and adaptation](training_studies/README.md), [modality and task studies](modality_studies/README.md) |
 | Prepare or convert a draft for training | [ALR/IRA](alr_ira/README.md), [hidden state mixing](hidden_state_mixing/README.md), [Osprey](osprey/README.md) |
 | Propose tokens from verified history | [NgramRL](ngramrl/README.md), [SpecMem](specmem/README.md), [session lookup](session_lookup/README.md) |
 | Check windowed draft attention and conditional token selection | [Beam DFlash2 checkpoint and CPU parity](beam/README.md) |

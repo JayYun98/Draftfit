@@ -444,8 +444,15 @@ class DRealTrainingConfig(StrictConfigModel):
         return self
 
 
+class PaperStudyConfig(StrictConfigModel):
+    method: Literal["paper_study"]
+    paper: str = Field(pattern=r"^[0-9]{4}\.[0-9]{5}v[1-9][0-9]*$")
+    output_dir: str = Field(min_length=1)
+
+
 Recipe = Annotated[
     Union[
+        PaperStudyConfig,
         DiceRankingConfig,
         DraftCalibrationConfig,
         DRealTrainingConfig,

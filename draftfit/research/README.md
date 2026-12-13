@@ -6,6 +6,8 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 
 ## Paper methods and measurements
 
+[201 CPU exercises by revision](papers/reference_studies/README.md) · [Training](papers/training_studies/README.md) · [Modalities](papers/modality_studies/README.md) · [Three-seed text comparison and hardware queue](../../docs/research/results/paper-studies-20261212.md). These are component checks, including two historical calculations from withdrawn papers.
+
 | Research | Verification evidence | Limit or open question |
 | --- | --- | --- |
 | [Acceptance by output position](papers/acceptance_position/README.md) | CPU tests check position bins and proposal counts. | A diagnostic; it does not measure throughput. |
@@ -18,6 +20,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | [D-REAL](papers/dreal/README.md) | CPU: exact tree gradients, EOS masks and [on-policy training with checkpoint replay](papers/dreal/README.md#train-and-resume-on-cpu). | [Tied REAL on accepted counts](../../docs/research/results/causal-losses-20261212.md) in two causal comparisons. No packed offline trainer, native DFlash2 or serving result. |
 | [DICE token ranking](papers/dice/README.md#same-draw-check) | On 512 test prefixes the same draw predicted 330 target choices, versus 143 with independent draws. | First token only; no tree verifier or speed measurement. |
 | [Draft calibration](papers/draft_calibration/README.md) | Sampled and verified full-vocabulary proposals on disjoint SmolLM2 requests; stale proposal probabilities biased the output. | Baseline temperature won calibration; no native DSpark or serving result. |
+| [DFly2](papers/training_studies/README.md#dfly2) | Two eager CPU target layers matched an independent masked read. Swapping indices or ignoring page order failed. | Random target weights and synthetic pages; no serving cache or acceptance measurement. |
 | [DForkTree](papers/dforktree/README.md#trained-scoring-checks) | At budget 16 a local CPU tree accepted 317 proposals versus 299 without correction on 512 test prefixes. | One trained seed, local smoothing; no GPU builder or speed measurement. |
 | [Exstill co-processor investigation](papers/exstill/README.md) | Eight demo episodes matched Table 20. In a separate SmolLM2 control, 1,024 greedy tokens took 323 simulated passes at K=6. | Decode times use 1.7B rates for 4B outputs; no device or serving measurement. |
 | [Hidden state mixing](papers/hidden_state_mixing/README.md) | Whole-vector history sampling, document boundaries and gradient routing tested. [Two cohorts](papers/hidden_state_mixing/README.md#two-evaluation-cohorts) compared 27 training runs. | The advantage of stopping recurrent gradients reversed on the second cohort. No serving result. |
