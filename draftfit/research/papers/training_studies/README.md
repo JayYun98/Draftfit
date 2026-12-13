@@ -231,7 +231,11 @@ scheduling.
 
 Eqs. 6–9. Union a paired target layer’s committed indices with near positions. Append
 compressed block latents and share key/value expansion across both sources. Compare
-outputs with full and local reads.
+outputs with full and local reads. The example replays four positions selected by
+layer zero of a randomly initialized GLM-MoE-DSA target on 24 tokens. The latent
+values and draft projections in the example are separate random fixtures. See the
+[paired-layer CPU probe](https://github.com/JayYun98/Draftfit/pull/41#issuecomment-7672634164)
+for the experiment using the corresponding target latents.
 
 Outside scope: DSA indexer, grouped latent layouts, MoE initialization and full training.
 

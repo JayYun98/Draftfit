@@ -275,6 +275,13 @@ class BlockTests(unittest.TestCase):
 
 
 class MemoryTests(unittest.TestCase):
+    def test_dfly2_replays_supplied_target_indices(self):
+        replay = memory.exercise_dfly2((0, 11))
+        self.assertEqual(replay["target_indices"], [0, 11])
+        near_only = memory.exercise_dfly2(())
+        self.assertEqual(near_only["shared_error"], near_only["near_only_error"])
+        self.assertNotEqual(replay["shared_error"], near_only["shared_error"])
+
     def test_dfly2_union_and_block_inclusion(self):
         ident = torch.eye(1)
         read = memory.dfly2(

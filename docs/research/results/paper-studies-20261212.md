@@ -15,6 +15,12 @@ Sixteen training comparisons used 120 updates. Seven modality exercises used 128
 Those fits check small constructed problems; each uses its own metric. Other exercises
 include arithmetic and trace replays that do not train a model.
 
+**DFly2 correction (December 13):** The archived DFly2 JSON labeled positions
+selected by the draft query as target indices. Its shared-read error does not
+validate target index sharing. The current recipe replays a fixed target selection.
+The [two-layer comparison](https://github.com/JayYun98/Draftfit/pull/41#issuecomment-7672634164)
+checks the layer pairing on a reduced CPU target and synthetic pages.
+
 ## Controlled text check
 
 With three seeds, the greedy multi-draft proposal increased the theoretical

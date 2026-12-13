@@ -24,7 +24,8 @@ def dfly2(block, query, latents, selected, near, down, key_up, value_up):
     return (query @ key.T / math.sqrt(key.size(-1))).softmax(-1) @ value
 
 
-def exercise_dfly2():
+def exercise_dfly2(target_indices=(14, 23, 2, 1)):
+    """Replay a target selection against separately generated latent and draft tensors."""
     g = torch.Generator().manual_seed(33)
     block, query, latents, down, k, v = [
         torch.randn(a, b, generator=g)
@@ -34,7 +35,7 @@ def exercise_dfly2():
     def read(indices):
         return dfly2(block, query, latents, indices, 4, down, k, v)
 
-    chosen = (latents @ k @ query[0]).topk(5).indices
+    chosen = torch.tensor(target_indices, dtype=torch.long)
     full = read(torch.arange(24))
     return {
         "target_indices": chosen.tolist(),
