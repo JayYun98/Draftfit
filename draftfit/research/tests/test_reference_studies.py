@@ -21,7 +21,7 @@ EXPECTED = {
     "2611.25436v1": [1, 0.8, 0.5],
     "2611.11371v1": [0, 2],
     "2611.32269v1": [[1, 0], 1],
-    "2611.38572v1": [1, 1.5],
+    "2611.38572v1": [2, 0.875],
     "2612.01605v1": [7],
     "2611.27217v1": [2, [2, 9, 1, 2, -1]],
     "2612.14213v1": [4],
@@ -145,6 +145,15 @@ EXPECTED = {
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_adatree_uses_stopping_level(self):
+        from draftfit.research.papers.reference_studies.trees import adatree
+
+        # One certain child per level: expected lengths including the root are 2, 3, 4.
+        levels = [[(i, [0], 0)] for i in range(3)]
+        self.assertEqual(adatree(levels, [1, 2, 1], 1), [2, 1.5])
+        self.assertEqual(adatree(levels, [1, 1.5, 1], 1), [2, 2])
+        self.assertEqual(adatree(levels, [1, 1, 1], 1), [3, 4])
+
     def compare(self, value, expected):
         if isinstance(expected, list):
             self.assertEqual(len(value), len(expected))

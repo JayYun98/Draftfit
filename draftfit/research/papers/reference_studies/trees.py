@@ -94,21 +94,23 @@ def pando(q, target_logits, noise, weight, temperature):
 
 
 def adatree(levels, costs, temperature):
-    """Each expansion adds (parent node, sibling logits, token) rows to the tree."""
-    require(len(levels) == len(costs) and min(costs) > 0 and temperature > 0)
+    """Replay one full-tree budget per depth with supplied total runtimes."""
+    require(levels and len(levels) == len(costs) and min(costs) > 0 and temperature > 0)
     mass = [1]
-    best = 0
-    size = 0
+    previous_cost = float("inf")
     for level, cost in zip(levels, costs):
         for parent, logits, token in level:
             require(0 <= parent < len(mass) and 0 <= token < len(logits))
             mass.append(
                 mass[parent] * softmax([x / temperature for x in logits])[token]
             )
-        if sum(mass) / cost <= best:
+        expected_length = sum(mass)
+        unit_cost = cost / expected_length
+        # The upstream loop commits the current budget even when expansion stops.
+        if unit_cost >= previous_cost:
             break
-        size, best = len(mass) - 1, sum(mass) / cost
-    return [size, best]
+        previous_cost = unit_cost
+    return [len(mass) - 1, expected_length / cost]
 
 
 STUDIES = {

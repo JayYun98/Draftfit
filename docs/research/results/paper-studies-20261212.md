@@ -21,6 +21,12 @@ validate target index sharing. The current recipe replays a fixed target selecti
 The [two-layer comparison](https://github.com/JayYun98/Draftfit/pull/41#issuecomment-7672634164)
 checks the layer pairing on a reduced CPU target and synthetic pages.
 
+**AdaTree correction (December 13):** The archived example returned the previous
+depth on a cost increase. The [reference loop](https://github.com/snu-comparch/AdaTree/blob/dba22c6cd08560e2de5f10d701963216eac7ff73/model/cnets.py#L1344-L1371)
+uses the budget at the stopping depth. With one full-tree budget per depth, the
+example now returns two nodes and 1.75 / 2 = 0.875 expected tokens per time unit.
+This checks stopping only, without fitting a cost model or searching a budget grid.
+
 ## Controlled text check
 
 With three seeds, the greedy multi-draft proposal increased the theoretical
