@@ -205,3 +205,6 @@ wandb/
 
 # Maintainer-only editorial drafts and internal records (never publish).
 /.private/
+
+# Local inputs and outputs from source checkout dataset recipes.
+/.dataset-work/

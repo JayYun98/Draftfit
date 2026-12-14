@@ -1,0 +1,13 @@
+# Prefer /.dataset-work; also exclude raw and generated corpora placed here.
+*.jsonl
+*.jsonl.gz
+*.csv
+*.parquet
+*.arrow
+*.ckpt
+*.safetensors
+*.gguf
+*.zip
+artifacts/
+manifest.json
+excluded_prompt_hashes.json

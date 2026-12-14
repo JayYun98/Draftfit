@@ -10,7 +10,8 @@ Preserve upstream credits when editing inherited material; see
 | Task | Guide |
 | --- | --- |
 | Install and migrate | [uv environments](ENVIRONMENT.md) |
-| Prepare, train, fine-tune, resume, export | [Workflow](PUBLIC_WORKFLOW.md) |
+| Prepare, train, fine-tune, resume, export | [Workflow](PUBLIC_WORKFLOW.md) · [Training capabilities](DRAFTFIT_TRAINING_CAPABILITIES.md) |
+| Reproduce an experiment dataset | [Dataset recipes](../scripts/datasets/README.md) |
 | Choose a method/model combination | [Support matrix](PUBLIC_SUPPORT.md) · [Validation evidence](MODEL_VALIDATION.md) |
 | Adapt an official EAGLE4 checkpoint | [EAGLE4 training and evaluation](EAGLE4.md) |
 | Add your target | [Configuration and adapters](TARGET_EXTENSION.md) |

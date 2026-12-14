@@ -10,7 +10,9 @@ hardware equivalence, independent repetitions, or immutable model revisions.
 Use benchmark JSON from `draftfit benchmark --data-path` and `--output-json`
 options. Run the target-only baseline and the candidate separately with identical
 held-out input, target/tokenizer, generation settings, concurrency and warmup.
-Keep each real measurement in a separate file.
+Keep each real measurement in a separate file. For several arms, invoke this
+comparison separately for each pair of arms. Each flag pools repetitions of
+one arm.
 
 ```sh
 python -m draftfit.benchmarks.compare \

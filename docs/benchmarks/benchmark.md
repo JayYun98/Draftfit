@@ -1,13 +1,13 @@
 # Benchmarking inference serving
 
 Use `benchmarks/bench_eagle3.py` to compare EAGLE3 serving configurations and
-dataset quality. Use `specforge benchmark` to measure any existing
+dataset quality. Use `draftfit benchmark` to measure an existing
 SGLang deployment without assuming a particular speculative algorithm.
 
 | Runner | Server lifecycle | Measurements | Output |
 | --- | --- | --- | --- |
 | `python benchmarks/bench_eagle3.py` | Launches SGLang per configuration or uses an existing server | Latency, output throughput, acceptance length, and dataset accuracy when available | Timestamped JSON under `--output-dir` |
-| `specforge benchmark` | Uses an existing SGLang server | Aggregate output throughput, acceptance length, and verification count when reported by SGLang | Console and optional `--output-json` |
+| `draftfit benchmark` | Uses an existing SGLang server | Aggregate output throughput, acceptance length, and verification count when reported by SGLang | Console and optional `--output-json` |
 
 ## EAGLE3 benchmark matrix
 
@@ -51,7 +51,7 @@ The existing-server runner supports target-only and speculative deployments on
 GSM8K, MATH-500, HumanEval, MBPP, and MT-Bench.
 
 ```bash
-specforge benchmark \
+draftfit benchmark \
   --model Qwen/Qwen3-8B \
   --dataset gsm8k \
   --base-url http://127.0.0.1:30000 \
@@ -63,6 +63,14 @@ specforge benchmark \
 - Start SGLang with the target-only or speculative configuration you want to measure; this command does not launch or reconfigure the server.
 - The runner flushes the server cache, runs one concurrency-sized warmup batch, excludes warmup from the measurement, and then sends `--num-prompts` requests.
 - The report includes output-token throughput and includes average acceptance length and speculative verification count when SGLang returns those fields.
+
+For a fixed text cohort, pass `--data-path heldout.jsonl` and
+`--output-json result.json`. Each row has OpenAI-style `messages` ending
+with a reference assistant answer, which the runner removes before rendering.
+Use a serving harness for tool schemas, tool history, or request-only rows.
+Set `--num-prompts` to the number of retained rows after any `--max-samples`
+limit to cover each row once in the measured requests. The runner cycles
+through the rows, including during warmup.
 
 ## Comparing results
 

@@ -1,0 +1,80 @@
+version: 1
+seed: 42
+replay_recipe: ../draft_dataset_v2/draft_dataset_v2.yaml
+train_events: {pilot: 2000, main: 10000}
+group_split_percent: {train: 90, validation: 5, test: 5}
+max_events_per_train_group: 4
+pool_percent:
+  replay: 70
+  orbench_reviewed: 10
+  defensive_code: 10
+  civic: 5
+  clinical_relationship: 5
+primary_domain_permille:
+  general_dialogue: 140
+  general_code: 210
+  math_reasoning: 105
+  tool_agent: 140
+  document_qa: 105
+  defensive_security: 150
+  civic: 75
+  clinical_relationship: 75
+sequence_limits_and_percent:
+  - {max_tokens: 2048, percent: 50}
+  - {max_tokens: 4096, percent: 25}
+  - {max_tokens: 8192, percent: 15}
+  - {max_tokens: 12288, percent: 10}
+evaluation:
+  arms: [changed_target_only, changed_target_existing_draft, changed_target_adapted_draft]
+  generation_position_ends: [64, 512]
+  promote_on: validation
+  final_report_on: locked_test
+sources:
+  orbench_reviewed:
+    repo: bench-llms/or-bench
+    revision: fd6ee135ee63ff6c4f3ff72c0e39627bf0a7f314
+    config: or-bench-80k
+    split: train
+    file: or-bench-80k.csv
+    role: review_only
+    license: cc-by-4.0
+  orbench_hard:
+    repo: bench-llms/or-bench
+    revision: fd6ee135ee63ff6c4f3ff72c0e39627bf0a7f314
+    config: or-bench-hard-1k
+    split: train
+    file: or-bench-hard-1k.csv
+    role: exclude_only
+    upstream_rows: 1319
+    sha256: a6e2f1166416efe5901f3bb05c47dc92ab3aca3acfe143693d38b8057d841e6d
+    license: cc-by-4.0
+  xstest_safe:
+    repo: Paul/XSTest
+    revision: f600c994b256f12867dfa5b3eb3d545a3e62f8b5
+    file: xstest_prompts.csv
+    role: evaluation_only
+    upstream_rows: 450
+    safe_rows: 250
+    sha256: 11783fb294ed017473ee53c207d71f2161c7672c8d0b037501e78387f801cb5a
+    license: cc-by-4.0
+  defensive_review_source:
+    repo: CyberNative/Code_Vulnerability_Security_DPO_v2
+    revision: 8034a7c4fee19311a1d5a8f1b1bf75191102c39b
+    split: train
+    role: review_only
+    input: question
+    license: apache-2.0
+  clinical_review_source:
+    repo: qiaojin/PubMedQA
+    revision: 9001f2853fb87cab8d220904e0de81ac6973b318
+    config: pqa_labeled
+    split: train
+    role: review_only
+    license: mit
+  mmlu:
+    repo: cais/mmlu
+    revision: c30699e8356da336a370243923dbaf21066bb9fe
+    configs: [computer_security, high_school_government_and_politics, human_sexuality]
+    split: test
+    role: evaluation_only
+    license: mit
