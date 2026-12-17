@@ -16,11 +16,18 @@ export TRACE_SPOOL="$HOME/.local/share/draftfit/traces"
 python -m draftfit.agent_traces.collector serve --output "$TRACE_SPOOL"
 ```
 
-The endpoint is `http://127.0.0.1:4318/v1/traces`. Use `--port` to change the port. Supply the same token to the producer through its private environment or settings. Restart both sides together when rotating it.
+The receiver listens at `http://127.0.0.1:4318`. Append the [OTLP/HTTP path](https://opentelemetry.io/docs/specs/otlp/#otlphttp-request) for the signal:
 
-For a **managed connection**, set `DRAFTFIT_PRODUCER_TOKEN` in the workspace server environment before startup. Add a managed **OpenTelemetry** source in Trace Training. Use the workspace backend origin followed by `/v1/traces`, including its actual port. Do not start the standalone server for this source. The browser workspace token cannot publish traces; the producer bearer cannot register sources. Removing the managed registration stops new uploads.
+| POST path | JSON envelope (arrays at each level) |
+| --- | --- |
+| `/v1/traces` | `resourceSpans` → `scopeSpans` → `spans` |
+| `/v1/logs` | `resourceLogs` → `scopeLogs` → `logRecords` |
 
-Both endpoints accept uncompressed `application/json` OTLP trace batches up to 8 MiB. Use `Authorization: Bearer <producer token>`. The standalone listener requires Content-Length; the managed endpoint also accepts streamed/chunked requests. Neither implements gRPC, protobuf, logs or metrics. Do not send a Langfuse SDK's ingestion traffic to either endpoint.
+Use `--port` to change the port. Supply the same token to the producer through its private environment or settings. Restart both sides together when rotating it.
+
+For a **managed connection**, set `DRAFTFIT_PRODUCER_TOKEN` in the workspace server environment before startup. Add a managed **OpenTelemetry** source in Trace Training. Use the workspace backend origin with its actual port and the corresponding signal path. Do not start the standalone server for this source. The browser workspace token cannot publish traces; the producer bearer cannot register sources. Removing the managed registration stops new uploads.
+
+Both endpoints accept uncompressed `application/json` OTLP trace or log batches up to 8 MiB. Use `Authorization: Bearer <producer token>`. The standalone listener requires Content-Length; the managed endpoint also accepts streamed/chunked requests. Neither implements gRPC, binary protobuf or metrics. Do not send a Langfuse SDK's ingestion traffic to either endpoint.
 
 To check connectivity without sending a conversation, export `TRACE_ENDPOINT` in the producer shell (for example, `export TRACE_ENDPOINT=http://127.0.0.1:4318/v1/traces`), then run:
 
@@ -37,7 +44,27 @@ with urlopen(req) as res:
 PY
 ```
 
-Expect `200 {}`. This confirms delivery only. A training call requires message content on both sides of a generation.
+Expect `200 {}`. To probe logs, change the path to `/v1/logs` and send `{"resourceLogs":[]}`. A mixed or mismatched envelope returns 400. A successful upload confirms storage only.
+
+## What counts as an observed call
+
+One span or log record must contain `traceId`, `spanId` and both [GenAI message attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/model/gen-ai/registry.yaml). For example, a single entry in `logRecords` can look like this:
+
+```json
+{
+  "traceId": "11111111111111111111111111111111",
+  "spanId": "2222222222222222",
+  "attributes": [
+    {"key": "gen_ai.input.messages", "value": {"stringValue": "[{\"role\":\"user\",\"content\":\"Hello\"}]"}},
+    {"key": "gen_ai.output.messages", "value": {"stringValue": "[{\"role\":\"assistant\",\"content\":\"Hi\"}]"}},
+    {"key": "gen_ai.response.finish_reasons", "value": {"arrayValue": {"values": [{"stringValue": "stop"}]}}}
+  ]
+}
+```
+
+Use JSON arrays encoded as strings or structured OTLP attributes. Supply a nonempty prompt and one assistant response. Draftfit skips error records, interrupted or truncated responses, multiple candidates and incomplete pairs. It never combines separate prompt and completion events or infers messages from the log body. Tool definitions and calls are data only. Captured `draftfit.chat_template_kwargs` and `draftfit.original_input_ids` retain the same bounds on both signals.
+
+The session defaults to the trace ID when `gen_ai.conversation.id` is absent. Keep the conversation ID and captured evidence consistent across exporters. The dataset snapshot counts identical calls with the same session, trace and span IDs once, even if both signals are stored. Conflicting copies stop the snapshot.
 
 ## Configure the producer
 
@@ -58,7 +85,7 @@ Use a Langfuse project you control. Set the URL explicitly to select its region 
   trace_exporter = { otlp-http = { endpoint = "http://127.0.0.1:4318/v1/traces", protocol = "json", headers = { Authorization = "Bearer REPLACE_WITH_PRODUCER_TOKEN" } } }
   ```
 
-  Native traces can identify requests and tool activity. Prompt logging and agent response log events do not guarantee paired, ordered provider input and output on a generation span. An OTLP **log** exporter targets another signal. For a reconstructed conversation use the Codex JSONL source; for observed model turns instrument the provider boundary.
+  Native traces can identify requests and tool activity. Prompt logging and agent response log events do not guarantee paired, ordered provider input and output on a generation span. Point an OTLP JSON log exporter at `/v1/logs` only. For a reconstructed conversation use the Codex JSONL source; for observed model turns instrument the provider boundary.
 
 - **Claude Code:** On versions that support [beta distributed tracing](https://code.claude.com/docs/en/monitoring-usage), launch a fresh session with:
 
@@ -71,7 +98,7 @@ Use a Langfuse project you control. Set the URL explicitly to select its region 
   claude
   ```
 
-  Native spans relate a prompt, model request and tool executions. Prompt text and tool details are redacted by default. Enabling their logging does not guarantee the full provider message list or assistant response. Versions with only logs/metrics cannot send traces here. Managed Claude settings may override local endpoint or credential settings. Use Claude session JSONL for reconstructed history, or use an explicitly instrumented generation for observed messages.
+  Native spans relate a prompt, model request and tool executions. Prompt text and tool details are redacted by default. Enabling their logging does not guarantee the full provider message list or assistant response. JSON log exporters can send records to `/v1/logs`; metrics are unsupported. Managed Claude settings may override local endpoint or credential settings. Use Claude session JSONL for reconstructed history, or use an explicitly instrumented generation for observed messages.
 
 ## Sync Langfuse
 
@@ -92,9 +119,9 @@ The first sync reads the last day. Later runs start ten minutes before the last 
 | OTLP | `otel` / OpenTelemetry | `$TRACE_SPOOL/otlp` |
 | Langfuse | `langfuse` / Langfuse | `$TRACE_SPOOL/langfuse` |
 
-Register the individual directory, not its parent. Managed sources already point at their inbox. Each OTLP JSON file contains one `resourceSpans` envelope. Identical canonical batches share a filename. Each Langfuse file contains `{"observations":[...]}` with one generation; the filename is derived from the source, trace ID and observation ID. JSON-encoded objects or arrays in input/output are decoded. Neither filename contains raw IDs. Writes use a private temporary file and atomic rename. The spool directory must be owned by the current OS user with mode 0700; put it under a trusted parent outside source control and shared backups. Export files have mode 0600. They are not encrypted or scrubbed. Temporary files left after a killed process have no JSON suffix and are ignored by the importer.
+Register the individual directory, not its parent. Managed sources already point at their inbox. Each OTLP JSON file contains one `resourceSpans` or `resourceLogs` envelope. Identical canonical batches share a filename. Each Langfuse file contains `{"observations":[...]}` with one generation; the filename is derived from the source, trace ID and observation ID. JSON-encoded objects or arrays in input/output are decoded. Neither filename contains raw IDs. Writes use a private temporary file and atomic rename. The spool directory must be owned by the current OS user with mode 0700; put it under a trusted parent outside source control and shared backups. Export files have mode 0600. They are not encrypted or scrubbed. Temporary files left after a killed process have no JSON suffix and are ignored by the importer.
 
-To count usable calls without printing their content:
+To count usable records before snapshot deduplication without printing their content:
 
 ```sh
 python - <<'PY'
@@ -107,4 +134,4 @@ for kind, folder in (("otel", "otlp"), ("langfuse", "langfuse")):
 PY
 ```
 
-A metadata-only trace can be saved successfully and yield zero calls. For OTLP, check for `gen_ai.input.messages` and `gen_ai.output.messages` on the same successful generation span. For Langfuse, inspect the generation's message list and assistant output. Do not fill missing content from token counts. A 401 means the bearer is missing or incorrect; 409 on the managed endpoint means no unique managed source is registered; 413 means split the batch; 415 means check the transport and encoding.
+A metadata-only trace can be saved successfully and yield zero calls. For OTLP, check for `gen_ai.input.messages` and `gen_ai.output.messages` on the same successful generation span or log record. For Langfuse, inspect the generation's message list and assistant output. Do not fill missing content from token counts. A 401 means the bearer is missing or incorrect; 409 on the managed endpoint means no unique managed source is registered; 413 means split the batch; 415 means check the transport and encoding.

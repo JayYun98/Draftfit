@@ -285,6 +285,122 @@ class SourceTests(unittest.TestCase):
             call["response"]["tool_calls"][0]["function"]["arguments"], {"q": "q"}
         )
 
+    def test_otlp_log_and_span_preserve_the_same_evidence(self):
+        tools = [{"type": "function", "function": {"name": "lookup"}}]
+        fields = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.conversation.id": "session",
+            "gen_ai.request.model": "model",
+            "gen_ai.input.messages": [msg("user", "ask")],
+            "gen_ai.output.messages": [
+                {"role": "assistant", "parts": [{"type": "text", "content": "ok"}]}
+            ],
+            "gen_ai.tool.definitions": tools,
+            "draftfit.chat_template_kwargs": {"enable_thinking": False},
+            "draftfit.original_input_ids": [1, 42],
+        }
+        attrs = [
+            {
+                "key": k,
+                "value": {"stringValue": v if isinstance(v, str) else json.dumps(v)},
+            }
+            for k, v in fields.items()
+        ]
+        record = {"traceId": "t", "spanId": "s", "attributes": attrs}
+        span = {"resourceSpans": [{"scopeSpans": [{"spans": [record]}]}]}
+        log = dict(
+            record,
+            severityNumber=9,
+            eventName="gen_ai.client.inference.operation.details",
+        )
+        logs = {"resourceLogs": [{"scopeLogs": [{"logRecords": [log]}]}]}
+        (call,) = self.read("otel", logs)
+        self.assertEqual(list(self.read("otlp", span)), [call])
+        self.assertEqual(call["session_id"], "session")
+        self.assertEqual(call["messages"], [msg("user", "ask")])
+        self.assertEqual(call["response"], msg("assistant", "ok"))
+        self.assertEqual(call["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(call["original_input_ids"], [1, 42])
+        self.assertEqual(call["tools"], tools)
+
+    def test_otlp_skips_unusable_records_without_joining_or_echoing_them(self):
+        def attr(key, value):
+            return {"key": key, "value": {"stringValue": json.dumps(value)}}
+
+        prompt = attr("gen_ai.input.messages", [msg("user", "private-example")])
+        answer = msg("assistant", "done")
+        output = attr("gen_ai.output.messages", [answer])
+        pair = [prompt, output]
+        valid = {"traceId": "t", "spanId": "good", "attributes": pair}
+        failed = dict(valid, spanId="bad")
+        incomplete = {
+            "role": "assistant",
+            "parts": [{"type": "text", "content": "part"}],
+            "finish_reason": "length",
+        }
+        reasons = {
+            "key": "gen_ai.response.finish_reasons",
+            "value": {"arrayValue": {"values": [{"stringValue": "max_tokens"}]}},
+        }
+        status = {
+            "key": "gen_ai.response.status",
+            "value": {"stringValue": "incomplete"},
+        }
+        tool_only = {
+            "role": "assistant",
+            "parts": [{"type": "tool_call", "id": "a", "name": "lookup"}],
+        }
+        ambiguous = dict(answer, parts=[{"type": "text", "content": "other"}])
+
+        def with_output(*messages):
+            return dict(
+                failed, attributes=[prompt, attr("gen_ai.output.messages", messages)]
+            )
+
+        records = [
+            {"body": {"stringValue": "private-example"}},
+            {"attributes": pair},
+            dict(failed, attributes=[prompt]),
+            dict(failed, attributes=[output]),
+            dict(failed, severityNumber=17),
+            dict(failed, severityText="FATAL"),
+            dict(failed, status={"code": 2}),
+            dict(failed, attributes=pair + [attr("error.type", "private-example")]),
+            dict(failed, attributes=pair + [reasons]),
+            dict(failed, attributes=pair + [status]),
+            dict(failed, attributes=pair + [output]),
+            with_output(tool_only),
+            with_output(ambiguous),
+            with_output(incomplete),
+            with_output(answer, answer),
+            valid,
+        ]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", IncompleteCallWarning)
+            (call,) = self.read(
+                "otel", {"resourceLogs": [{"scopeLogs": [{"logRecords": records}]}]}
+            )
+        self.assertEqual(call["call_id"], "good")
+        self.assertTrue(caught)
+        self.assertNotIn("private-example", str([str(w.message) for w in caught]))
+
+    def test_otlp_malformed_messages_fail_without_content(self):
+        record = {
+            "traceId": "t",
+            "spanId": "s",
+            "attributes": [
+                {
+                    "key": "gen_ai.input.messages",
+                    "value": {"stringValue": "private-example"},
+                },
+                {"key": "gen_ai.output.messages", "value": {"stringValue": "[]"}},
+            ],
+        }
+        logs = {"resourceLogs": [{"scopeLogs": [{"logRecords": [record]}]}]}
+        with self.assertRaises(ValueError) as error:
+            list(self.read("otel", logs))
+        self.assertNotIn("private-example", str(error.exception))
+
     def test_pi_plugin_schemas_and_missing_arguments(self):
         schema = {
             "name": "lookup",

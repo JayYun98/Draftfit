@@ -100,7 +100,15 @@ class CollectorTest(unittest.TestCase):
                     return exc.code
 
             self.assertEqual(post(batch, token="incorrect"), 401)
-            self.assertEqual(post(batch, path=endpoint.replace("traces", "logs")), 404)
+            logs = endpoint.removesuffix("traces") + "logs"
+            record = {"resourceLogs": [{"scopeLogs": [{"logRecords": [span]}]}]}
+            self.assertEqual(post(batch, path=endpoint + "/bad"), 404)
+            self.assertEqual(post(batch, path=logs), 400)
+            self.assertEqual(post(record), 400)
+            self.assertEqual(post({**batch, **record}, path=logs), 400)
+            self.assertEqual(post(record, path=logs, token="wrong"), 401)
+            self.assertEqual(post(record, path=logs, media="text/plain"), 415)
+            self.assertEqual(post({"resourceLogs": [{}]}, path=logs), 400)
             self.assertEqual(post(batch, media="application/x-protobuf"), 415)
             self.assertEqual(post({"resourceSpans": [None]}), 400)
             self.assertEqual(list((self.root / "otlp").iterdir()), [])
@@ -111,6 +119,15 @@ class CollectorTest(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             (call,) = read_calls("otel", path)
             self.assertEqual(call["response"]["content"], "world")
+            self.assertEqual(post(record, path=logs), 200)
+            self.assertEqual(post(record, path=logs), 200)
+            (log_path,) = set(path.parent.glob("*.json")) - {path}
+            self.assertEqual(list(read_calls("otel", log_path)), [call])
+
+            from draftfit.agent_traces.dataset import snapshot
+
+            source = {"kind": "otel", "path": str(path.parent)}
+            self.assertEqual(snapshot([source], self.root)["call_count"], 1)
         finally:
             proc.terminate()
             proc.wait(5)

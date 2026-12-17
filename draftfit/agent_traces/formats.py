@@ -11,6 +11,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, TypeAlias, TypedDict, cast
 
+from .otlp import records as otlp_records
+
 SourceKind: TypeAlias = Literal[
     "codex", "claude", "pi", "transcript", "hermes", "langfuse", "otel"
 ]
@@ -661,17 +663,20 @@ def _observed(source, line, session, trace, ident, request, reply, meta):
         return
     response = responses[0]
     prefix = [msg for m in request for msg in _messages(m)]
-    if source == "langfuse":
-        if any(
-            tool.get("type", "function") == "function"
-            and tool.get("function", {}).get("arguments") is None
-            for message in [*prefix, response]
-            for tool in message.get("tool_calls", [])
-        ):
-            _skip(line, "generation is missing captured tool arguments")
-            return
-        if meta.get("tools") is None and first_message.get("tools") is not None:
-            meta = {**meta, "tools": first_message["tools"]}
+    if any(
+        tool.get("type", "function") == "function"
+        and tool.get("function", {}).get("arguments") is None
+        for message in [*prefix, response]
+        for tool in message.get("tool_calls", [])
+    ):
+        _skip(line, "generation is missing captured tool arguments")
+        return
+    if (
+        source == "langfuse"
+        and meta.get("tools") is None
+        and first_message.get("tools") is not None
+    ):
+        meta = {**meta, "tools": first_message["tools"]}
     yield from _call(
         source,
         line,
@@ -726,14 +731,12 @@ def _structured(value):
     return json.loads(value) if isinstance(value, str) else value
 
 
-def _otel_messages(value):
-    result = []
-    for msg in _structured(value):
-        if "parts" not in msg:
-            result.append(msg)
-            continue
-        result.extend(normalize_blocks(msg["role"], msg["parts"]))
-    return result
+def _otel_messages(messages):
+    for msg in messages:
+        if "parts" in msg:
+            yield from normalize_blocks(msg["role"], msg["parts"])
+        else:
+            yield msg
 
 
 def normalize_blocks(role: Role, parts: list[ContentBlock]) -> Iterator[Message]:
@@ -799,63 +802,154 @@ def capture_attribute(name, value):
     return encoded
 
 
+def _otel_metadata(attrs):
+    metadata = {"model": attrs.get("gen_ai.request.model")}
+    if "gen_ai.tool.definitions" in attrs:
+        metadata["tools"] = _structured(attrs["gen_ai.tool.definitions"])
+    for name in _CAPTURE_FIELDS:
+        key = "draftfit." + name
+        if key not in attrs:
+            continue
+        raw = attrs[key]
+        if not isinstance(raw, str) or len(raw) > _CAPTURE_LIMIT:
+            raise ValueError("Invalid capture metadata attribute.")
+        value = json.loads(raw)
+        capture_attribute(name, value)
+        metadata[name] = value
+    return metadata
+
+
+def _otel_failed(record, attrs):
+    code = record.get("status", {}).get("code", 0)
+    severity = record.get("severityNumber", 0)
+    return (
+        code not in (0, 1, "STATUS_CODE_UNSET", "STATUS_CODE_OK")
+        or attrs.get("gen_ai.response.status", "completed") != "completed"
+        or int(severity) >= 17
+        or record.get("severityText", "").upper().startswith(("ERROR", "FATAL"))
+        or "error.type" in attrs
+        or "exception.type" in attrs
+    )
+
+
+_COMPLETE_REASONS = {
+    "stop",
+    "end_turn",
+    "stop_sequence",
+    "tool_use",
+    "tool_calls",
+    "function_call",
+    "completed",
+}
+
+
+def _otel_complete(attrs, output):
+    if output.get("status", "completed") != "completed":
+        return False
+    reasons = attrs.get("gen_ai.response.finish_reasons", [])
+    if isinstance(reasons, str):
+        reasons = json.loads(reasons) if reasons.lstrip().startswith("[") else [reasons]
+    if not isinstance(reasons, list) or len(reasons) > 1:
+        return False
+    reported = [
+        output[key] for key in ("finish_reason", "stop_reason") if key in output
+    ]
+    return all(
+        isinstance(reason, str) and reason.lower() in _COMPLETE_REASONS
+        for reason in [*reasons, *reported]
+    )
+
+
+_OTEL_ATTRIBUTES = {
+    "error.type",
+    "exception.type",
+    "gen_ai.operation.name",
+    "gen_ai.conversation.id",
+    "gen_ai.request.model",
+    "gen_ai.response.finish_reasons",
+    "gen_ai.response.status",
+    "gen_ai.input.messages",
+    "gen_ai.output.messages",
+    "gen_ai.system_instructions",
+    "gen_ai.tool.definitions",
+    *("draftfit." + name for name in _CAPTURE_FIELDS),
+}
+
+
+def _otel_attributes(record, line):
+    pairs = [
+        pair for pair in record.get("attributes", []) if pair["key"] in _OTEL_ATTRIBUTES
+    ]
+    attrs = _attrs(pairs)
+    if not attrs or attrs.get("gen_ai.operation.name") not in (
+        None,
+        "chat",
+        "generate_content",
+        "text_completion",
+    ):
+        return
+    if len(attrs) != len(pairs) or _otel_failed(record, attrs):
+        _skip(line, "failed or ambiguous generation")
+        return
+    if not all(
+        isinstance(record.get(key), str) and record[key].strip()
+        for key in ("traceId", "spanId")
+    ):
+        _skip(line, "missing generation identity")
+        return
+    if "gen_ai.input.messages" not in attrs or "gen_ai.output.messages" not in attrs:
+        _skip(line, "generation has no captured message pair")
+        return
+    return attrs
+
+
+def _otel_generation(record, line):
+    attrs = _otel_attributes(record, line)
+    if attrs is None:
+        return
+    inputs = _structured(attrs["gen_ai.input.messages"])
+    outputs = _structured(attrs["gen_ai.output.messages"])
+    if not isinstance(inputs, list) or not isinstance(outputs, list):
+        raise TypeError("Invalid OTLP messages.")
+    if not inputs or len(outputs) != 1 or outputs[0].get("role") != "assistant":
+        _skip(line, "expected a captured prompt and one assistant output")
+        return
+    if any("parts" in msg and "content" in msg for msg in [*inputs, *outputs]):
+        _skip(line, "ambiguous message content")
+        return
+    if not _otel_complete(attrs, outputs[0]):
+        _skip(line, "incomplete or ambiguous completion")
+        return
+    prefix = list(_otel_messages(inputs))
+    if attrs.get("gen_ai.system_instructions"):
+        system = _structured(attrs["gen_ai.system_instructions"])
+        prefix[:0] = normalize_blocks("system", system)
+    yield from _observed(
+        "otel",
+        line,
+        attrs.get("gen_ai.conversation.id"),
+        record["traceId"],
+        record["spanId"],
+        prefix,
+        list(_otel_messages(outputs)),
+        _otel_metadata(attrs),
+    )
+
+
 def normalize_otlp(row: dict, *, line: int = 1) -> Iterator[NormalizedCall]:
-    """Yield calls from one decoded OTLP envelope without reading a spool file."""
-    for resource in row["resourceSpans"]:
-        for scope in resource.get("scopeSpans", []):
-            for span in scope.get("spans", []):
-                attrs = _attrs(
-                    [
-                        p
-                        for p in span.get("attributes", [])
-                        if p["key"].startswith("gen_ai.")
-                    ]
-                )
-                if not attrs:
-                    continue
-                op = attrs.get("gen_ai.operation.name")
-                if op and op not in ("chat", "generate_content", "text_completion"):
-                    continue
-                if span.get("status", {}).get("code") in (2, "STATUS_CODE_ERROR"):
-                    _skip(line, "failed generation span")
-                    continue
-                ins, outs = (
-                    attrs.get(f"gen_ai.{key}.messages") for key in ("input", "output")
-                )
-                if ins is None or outs is None:
-                    _skip(line, "generation span has no captured message pair")
-                    continue
-                prefix = _otel_messages(ins)
-                if attrs.get("gen_ai.system_instructions"):
-                    prefix[:0] = list(
-                        normalize_blocks(
-                            "system",
-                            _structured(attrs["gen_ai.system_instructions"]),
-                        )
-                    )
-                metadata = {"model": attrs.get("gen_ai.request.model")}
-                if "gen_ai.tool.definitions" in attrs:
-                    metadata["tools"] = _structured(attrs["gen_ai.tool.definitions"])
-                for pair in span.get("attributes", []):
-                    name = pair["key"].removeprefix("draftfit.")
-                    if pair["key"] != "draftfit." + name or name not in _CAPTURE_FIELDS:
-                        continue
-                    raw = pair["value"].get("stringValue")
-                    if not isinstance(raw, str) or len(raw) > _CAPTURE_LIMIT:
-                        raise ValueError("Invalid capture metadata attribute.")
-                    value = json.loads(raw)
-                    capture_attribute(name, value)
-                    metadata[name] = value
-                yield from _observed(
-                    "otel",
-                    line,
-                    attrs.get("gen_ai.conversation.id"),
-                    span["traceId"],
-                    span["spanId"],
-                    prefix,
-                    _otel_messages(outs),
-                    metadata,
-                )
+    """Yield observed calls from one OTLP trace or log envelope."""
+    try:
+        for record in otlp_records(row):
+            yield from _otel_generation(record, line)
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        RecursionError,
+        OverflowError,
+    ):
+        raise ValueError("Malformed OTLP record.") from None
 
 
 def _otel(rows: Rows) -> Iterator[NormalizedCall]:

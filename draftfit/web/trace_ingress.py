@@ -12,10 +12,10 @@ from draftfit.agent_traces.collector import (
     private_dir,
     store_batch,
 )
+from draftfit.agent_traces.otlp import OTLP_PATHS
 
 
 def install_ingress(app, store):
-    @app.post("/v1/traces", include_in_schema=False)
     async def receive(request: Request):
         if not authorized(
             request.headers.get("authorization", ""),
@@ -64,7 +64,7 @@ def install_ingress(app, store):
             except (ValueError, OSError):
                 raise HTTPException(503, "Managed spool is unavailable.") from None
             try:
-                store_batch(directory, body)
+                store_batch(directory, body, request.url.path)
             except (ValueError, RecursionError):
                 raise HTTPException(400, "Invalid OTLP JSON.") from None
             except OSError:
@@ -72,3 +72,6 @@ def install_ingress(app, store):
 
         await run_in_threadpool(persist)
         return {}
+
+    for route in OTLP_PATHS:
+        app.post(route, include_in_schema=False)(receive)

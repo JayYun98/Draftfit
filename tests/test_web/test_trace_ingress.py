@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -7,19 +8,29 @@ from draftfit.web import trace_ingress
 from draftfit.web.store import Store
 
 
-def test_only_managed_source_accepts_bounded_producer_stream(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("route", "resource", "scope", "entries", "wrong"),
+    [
+        ("/v1/traces", "resourceSpans", "scopeSpans", "spans", "resourceLogs"),
+        ("/v1/logs", "resourceLogs", "scopeLogs", "logRecords", "resourceSpans"),
+    ],
+)
+def test_only_managed_source_accepts_bounded_producer_stream(
+    tmp_path, monkeypatch, route, resource, scope, entries, wrong
+):
     store = Store(tmp_path / "state")
     spool = tmp_path / "spool"
     app = FastAPI()
     trace_ingress.install_ingress(app, store)
     headers = {"Authorization": "Bearer producer", "Content-Type": "application/json"}
-    batch = b'{"resourceSpans":[]}'
+    envelope = {resource: [{scope: [{entries: [{"traceId": "t", "spanId": "s"}]}]}]}
+    batch = json.dumps(envelope).encode()
     try:
         with TestClient(app) as client:
 
             def post(content=batch, **kwargs):
                 return client.post(
-                    "/v1/traces",
+                    route,
                     content=content,
                     headers=kwargs.get("headers", headers),
                 )
@@ -48,6 +59,14 @@ def test_only_managed_source_accepts_bounded_producer_stream(tmp_path, monkeypat
                 "path": str(spool),
             }
             store.put("trace_source", source)
+            assert post(json.dumps({wrong: []})).status_code == 400
+            error = post(b'{"private-example":')
+            assert error.status_code == 400
+            assert "private-example" not in error.text
+            invalid = {resource: [{scope: [{entries: ["private-example"]}]}]}
+            error = post(json.dumps(invalid))
+            assert error.status_code == 400
+            assert "private-example" not in error.text
             monkeypatch.setattr(trace_ingress, "MAX_BATCH", len(batch))
             assert post(iter([batch, b" "])).status_code == 413
             assert (
@@ -58,7 +77,7 @@ def test_only_managed_source_accepts_bounded_producer_stream(tmp_path, monkeypat
             assert post(iter([batch[:4], batch[4:]])).json() == {}
             assert post().status_code == 200
             (path,) = spool.glob("*.json")
-            assert json.loads(path.read_bytes()) == {"resourceSpans": []}
+            assert json.loads(path.read_bytes()) == envelope
             assert path.stat().st_mode & 0o777 == 0o600
             store.delete("trace_source", "managed")
             assert post().status_code == 409

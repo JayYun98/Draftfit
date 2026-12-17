@@ -1,4 +1,4 @@
-"""Receive local OTLP/HTTP JSON traces or sync Langfuse generation observations."""
+"""Receive local OTLP/HTTP JSON traces and logs or sync Langfuse generation observations."""
 
 import argparse
 import base64
@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from .otlp import OTLP_PATHS, records
 
 MAX_BATCH = 8 * 1024 * 1024
 MAX_PAGE = 32 * 1024 * 1024
@@ -67,24 +69,14 @@ def required_env(name):
     return value
 
 
-def validate_batch(value):
-    if not isinstance(value, dict) or not isinstance(value.get("resourceSpans"), list):
-        raise ValueError("expected resourceSpans")
-    for resource in value["resourceSpans"]:
-        if not isinstance(resource, dict) or not isinstance(
-            resource.get("scopeSpans"), list
-        ):
-            raise ValueError("expected scopeSpans")
-        for scope in resource["scopeSpans"]:
-            if not isinstance(scope, dict) or not isinstance(scope.get("spans"), list):
-                raise ValueError("expected spans")
-            if not all(isinstance(span, dict) for span in scope["spans"]):
-                raise ValueError("expected span objects")
+def validate_batch(value, path="/v1/traces"):
+    for _ in records(value, path):
+        pass
 
 
-def store_batch(directory, body):
+def store_batch(directory, body, path="/v1/traces"):
     batch = json.loads(body)
-    validate_batch(batch)
+    validate_batch(batch, path)
     data = encode(batch)
     atomic_write(directory / (digest(data) + ".json"), data)
 
@@ -110,7 +102,7 @@ def receiver(directory, token, port):
             self.wfile.write(b"{}")
 
         def do_POST(self):
-            if self.path != "/v1/traces":
+            if self.path not in OTLP_PATHS:
                 return self.reply(404)
             if not authorized(self.headers.get("Authorization", ""), token):
                 return self.reply(401)
@@ -130,7 +122,7 @@ def receiver(directory, token, port):
                 body = self.rfile.read(length)
                 if len(body) != length:
                     return self.reply(400)
-                store_batch(directory, body)
+                store_batch(directory, body, self.path)
             except (ValueError, RecursionError):
                 return self.reply(400)
             except OSError:
