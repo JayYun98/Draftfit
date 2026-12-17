@@ -73,6 +73,16 @@ def main():
         assert "docs/TRAINING_SEARCH.md" in list_assets()
         export_assets(root / "exported-assets")
         assert (root / "exported-assets/docs/TRAINING_SEARCH.md").is_file()
+        # The shipped trace guide's first example must work outside the checkout.
+        from draftfit.agent_traces.selection import write_examples
+        from draftfit.agent_traces.sources import read_calls
+
+        assets = root / "exported-assets"
+        fixture = assets / "examples/data/agent_traces/message-trace.json"
+        selection = write_examples(
+            read_calls("transcript", fixture), root / "trace.jsonl", None, 1
+        )
+        assert selection["selected"] == 2
 
         target = root / "target"
         target.mkdir()

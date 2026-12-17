@@ -1,0 +1,4 @@
+{
+  "recipe": "qwen3-4b-dspark",
+  "base_draft": "/models/qwen3-4b-dspark"
+}

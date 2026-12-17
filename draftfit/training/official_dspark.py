@@ -38,7 +38,12 @@ def is_official_taichu_source(source: str) -> bool:
 
 
 def verify_target_copies(
-    source: str, target_parts, *, cache_dir=None, require_both: bool = False
+    source: str,
+    target_parts,
+    *,
+    cache_dir=None,
+    require_both: bool = False,
+    expected_keys=(),
 ) -> None:
     """Check every saved target copy exactly, without lossy dtype conversion.
 
@@ -50,21 +55,51 @@ def verify_target_copies(
     from safetensors import safe_open
 
     source = os.path.expanduser(source.removeprefix("file://"))
-    if os.path.isdir(source):
-        path = os.path.join(source, "model.safetensors")
-    else:
-        path = hf_hub_download(source, "model.safetensors", cache_dir=cache_dir)
-    label = "official Taichu" if require_both else "published speculators"
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"{label} draft weights not found: {path}")
+    from huggingface_hub.errors import EntryNotFoundError
 
-    with safe_open(path, framework="pt", device="cpu") as checkpoint:
-        for key, target in (
-            ("embed_tokens.weight", target_parts.embed_tokens.weight),
-            ("lm_head.weight", target_parts.lm_head.weight),
+    local = os.path.isdir(source)
+
+    def resolve(name):
+        if local:
+            return os.path.join(source, name)
+        return hf_hub_download(source, name, cache_dir=cache_dir)
+
+    # A standard index maps names to shards; only open shards containing target copies.
+    if local:
+        index = os.path.join(source, "model.safetensors.index.json")
+    else:
+        try:
+            index = resolve("model.safetensors.index.json")
+        except EntryNotFoundError:
+            index = None
+    weight_map = None
+    if index and os.path.isfile(index):
+        with open(index, encoding="utf-8") as stream:
+            weight_map = json.load(stream)["weight_map"]
+        if not isinstance(weight_map, dict):
+            raise ValueError("invalid safetensors weight map")
+    label = "official Taichu" if require_both else "published draft"
+    for key, target in (
+        ("embed_tokens.weight", target_parts.embed_tokens.weight),
+        ("lm_head.weight", target_parts.lm_head.weight),
+    ):
+        required = require_both or key in expected_keys
+        filename = (
+            weight_map.get(key) if weight_map is not None else "model.safetensors"
+        )
+        if filename is None and not required:
+            continue
+        if filename is None:
+            raise ValueError(f"{label} draft is missing {key}")
+        if (
+            not isinstance(filename, str)
+            or os.path.basename(filename) != filename
+            or not filename.endswith(".safetensors")
         ):
+            raise ValueError("invalid safetensors shard filename")
+        with safe_open(resolve(filename), framework="pt", device="cpu") as checkpoint:
             if key not in checkpoint.keys():
-                if require_both:
+                if required or weight_map is not None:
                     raise ValueError(f"{label} draft is missing {key}")
                 continue
             source_tensor = checkpoint.get_slice(key)

@@ -324,6 +324,65 @@ class DraftConfigResolutionTest(unittest.TestCase):
             for key, value in original.state_dict().items():
                 torch.testing.assert_close(restored.state_dict()[key], value)
 
+            # Official Qwen DSpark releases can additionally contain the frozen target readout.
+            from safetensors.torch import load_file, save_file
+
+            weights = str(Path(directory) / "model.safetensors")
+            state = load_file(weights)
+            copy = torch.zeros(config.vocab_size, config.hidden_size)
+            state["embed_tokens.weight"] = copy
+            save_file(state, weights)
+            with self.assertRaisesRegex(ValueError, "actual target model path"):
+                warm_start_draft_model(
+                    restored, directory, draft_config=normalized, strategy="dspark"
+                )
+            with tempfile.TemporaryDirectory() as target:
+                (Path(target) / "config.json").write_text(
+                    json.dumps(
+                        {
+                            **payload,
+                            "tie_word_embeddings": False,
+                        }
+                    )
+                )
+                save_file(
+                    {"model.embed_tokens.weight": copy, "lm_head.weight": copy.clone()},
+                    str(Path(target) / "model.safetensors"),
+                )
+                normalized.speculators_target_model_path = target
+                warm_start_draft_model(
+                    restored, directory, draft_config=normalized, strategy="dspark"
+                )
+                first = "model-00001-of-00002.safetensors"
+                second = "model-00002-of-00002.safetensors"
+                save_file(
+                    {k: v for k, v in state.items() if k != "embed_tokens.weight"},
+                    str(Path(directory) / first),
+                )
+                save_file({"embed_tokens.weight": copy}, str(Path(directory) / second))
+                Path(weights).unlink()
+                (Path(directory) / "model.safetensors.index.json").write_text(
+                    json.dumps(
+                        {
+                            "metadata": {},
+                            "weight_map": {
+                                k: second if k == "embed_tokens.weight" else first
+                                for k in state
+                            },
+                        }
+                    )
+                )
+                warm_start_draft_model(
+                    restored, directory, draft_config=normalized, strategy="dspark"
+                )
+                save_file(
+                    {"embed_tokens.weight": copy + 1}, str(Path(directory) / second)
+                )
+                with self.assertRaisesRegex(ValueError, "differs from target"):
+                    warm_start_draft_model(
+                        restored, directory, draft_config=normalized, strategy="dspark"
+                    )
+
     def test_supplied_target_metadata_never_loads_target(self):
         from transformers import PretrainedConfig
 

@@ -1,0 +1,10 @@
+{
+  "recipe": "qwen3-4b-dspark",
+  "base_draft": "/models/dspark_qwen3_4b_block7",
+  "device": "mps",
+  "max_length": 128,
+  "max_steps": 1,
+  "max_eval_steps": 1,
+  "num_anchors": 2,
+  "trainable": "heads"
+}

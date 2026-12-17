@@ -37,7 +37,7 @@ the owning CLI once and let the engine finish its worker and service teardown.
 Cleanup can outlast the job timeout across service phases. Recovery uses engine
 checkpoints and its existing resume flow. Server shutdown waits for cleanup
 before closing UI history. Restart marks unfinished UI jobs as interrupted and
-never automatically restarts training.
+does not resume an interrupted process. An enabled trace schedule may start a new batch when due.
 
 The process environment takes precedence over dotenv. The project `.env` is
 loaded without overriding explicit variables. Only when that file is absent,
@@ -69,6 +69,27 @@ environment files or credential values.
    never drains a queue, edits controller state, bypasses a lock or fabricates a
    fresh external budget observation. Use **Read saved state** to refresh it.
 
+5. **Trace training:** register a Pi, Hermes, Codex or Claude transcript path,
+   a local telemetry export, or a managed Langfuse/OTLP connection. A directory
+   is scanned recursively; select only the sessions you intend to train on.
+   For Codex, **Watch recent sessions for a project** reads the session header
+   to match its working directory and imports the four most recently modified
+   matching rollouts on each run.
+   See [source formats](AGENT_TRACE_SOURCES.md), [producer setup and supported signals](AGENT_TRACE_COLLECTOR.md)
+   and [HTTP capture for local model servers](AGENT_TRACE_GATEWAY.md). Save
+   the recipe and run manually or enable the interval (minutes). Keep this
+   server running for recurring batches; closing the browser is fine. See
+   [background service setup](recipes/agent-trace-workspace-service.md).
+   `tiny-cpu` needs no network or model downloads. It validates the pipeline
+   with a small random target. For Qwen3-4B DSpark, supply a compatible base
+   draft directory and a BF16 CUDA or Apple MPS runtime. The smoke recipe
+   updates the heads for one 128-token window. For recurring local adaptation,
+   `qwen3-4b-dspark-heads` uses up to 16 training windows and four validation
+   windows at 512 tokens. The full recipe adapts the whole draft. Each changed batch trains from
+   that base on all registered calls. Jobs and local checkpoints are recorded
+   even when the browser is closed. See [the batch contract](specs/agent-trace-training.md)
+   and [held-out replay](benchmarks/agent-trace-evaluation.md).
+
 Relative training paths retain the engine's normal meaning: they are resolved
 from the selected project root, not from the web record directory. Uploaded
 dataset paths are absolute. Controller configs and token comparison paths must
@@ -82,15 +103,15 @@ children, preserving provisioned runtime startup hooks. A project's own
 `draftfit` directory does not select another engine.
 
 UI records live under `outputs/web-workspace/` by default; use `--state-dir` to
-choose another location. These records are UI history, not a training scheduler.
+choose another location. Trace source registrations, schedule and job history persist here.
 Only one UI-launched process runs at a time. The existing unattended controller
 still owns its queue and durable recovery. An externally launched engine job is
 not managed or cancelled by this workspace.
 
 ## Supported boundary
 
-The adapter supports only plan/train, supplied-token comparison and the existing
-unattended plan/start/resume path. Remote instance actions, rental, publishing,
+The adapter supports trace training, plan/train, supplied-token comparison and
+the unattended plan/start/resume path. Remote instance actions, rental, publishing,
 custom Python adapters, arbitrary command execution, old research/pretrain
 pipelines and unregistered algorithms are rejected. A controller configured for
 publication is rejected by this adapter. Other current CLI workflows can be used

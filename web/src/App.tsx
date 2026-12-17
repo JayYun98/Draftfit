@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Database, Layers3, LoaderCircle, Play, RefreshCw, ShieldCheck, Terminal } from "lucide-react";
+import { Activity, CalendarClock, Database, Layers3, LoaderCircle, Play, RefreshCw, ShieldCheck, Terminal } from "lucide-react";
 import { api, downloadJSON, setToken } from "./api";
+import { TraceTraining } from "./TraceTraining";
 import { Dropzone } from "./Dropzone";
 import { MilestoneTimeline } from "./MilestoneTimeline";
 import type { EngineEvent } from "./MilestoneTimeline";
 import { latestStage, validationOutcome } from "./evidence";
 
 type Json = Record<string, any>;
-type View = "workflow" | "data" | "runs" | "unattended";
+type View = "workflow" | "data" | "runs" | "unattended" | "trace";
 const navigation = [
     ["workflow", "Configure", Layers3], ["data", "Datasets", Database],
-    ["runs", "Experiments", Activity], ["unattended", "Unattended", ShieldCheck],
+    ["runs", "Experiments", Activity], ["unattended", "Unattended", ShieldCheck], ["trace", "Trace training", CalendarClock],
 ] as const;
+const currentView = (): View => navigation.find(([id]) => "#"+id === window.location.hash)?.[0] ?? "workflow";
 const active = (job: Json) => ["queued", "running", "cancelling"].includes(job.status);
 
 export default function App() {
     const [bootstrap, setBootstrap] = useState<Json | null>(null);
-    const [view, setView] = useState<View>("workflow");
+    const [view, setView] = useState<View>(currentView);
+    useEffect(() => {
+        const onHash = () => setView(currentView());
+        window.addEventListener("hashchange", onHash);
+        return () => window.removeEventListener("hashchange", onHash);
+    }, []);
     const [config, setConfig] = useState("");
     const [name, setName] = useState("Local experiment");
     const [dataset, setDataset] = useState("");
@@ -75,7 +82,7 @@ export default function App() {
     };
     const save = async () => {
         const run = await api<Json>("/runs", { name, config: JSON.parse(config), dataset_id: dataset || null });
-        await refresh(); setSelected(run.id); setView("runs"); setPreview(null);
+        await refresh(); setSelected(run.id); window.location.hash = "runs"; setView("runs"); setPreview(null);
         setMessage("Experiment saved. Relative paths are resolved from the project root.");
     };
     const request = async (action: string, execute = false, unattended = false) => {
@@ -102,16 +109,17 @@ export default function App() {
             <span className="sidebar-label">LOCAL WORKSPACE</span>
             <nav aria-label="Workspace">{navigation.map(([id, title, Icon]) =>
                 <button key={id} className={view === id ? "selected" : ""} aria-current={view === id ? "page" : undefined}
-                    onClick={() => { setView(id); setPreview(null); }}><Icon size={18} />{title}</button>)}</nav>
+                    onClick={() => { window.location.hash = id; setView(id); setPreview(null); }}><Icon size={18} />{title}</button>)}</nav>
             <p className="sidebar-note">Current Draftfit engine<br />Local execution and saved evidence</p>
         </aside>
         <main>
             <header className="page-head"><div><span className="eyebrow">EXPERIMENT WORKSPACE</span>
                 <h1>{navigation.find(([id]) => id === view)?.[1]}</h1></div>
-                <button className="button secondary" disabled={busy} onClick={() => void perform(refresh)}><RefreshCw size={15} />Refresh</button></header>
+                {(view !== "trace" || !bootstrap) && <button className="button secondary" disabled={busy} onClick={() => void perform(refresh)}><RefreshCw size={15} />Refresh</button>}</header>
             {error && <div className="notice error" role="alert">{error}</div>}
             {message && <div className="notice" role="status">{message}</div>}
             {!bootstrap ? <p>Connecting to the local engine…</p> : <>
+                {view === "trace" && <TraceTraining allowExecution={bootstrap.allow_local_execution} />}
                 {view === "workflow" && <>
                     <section className="card intro"><h2>Configure an experiment</h2>
                         <p>Import a training config or use a current engine recipe. Validate it before saving.</p>
@@ -181,7 +189,7 @@ export default function App() {
                 {(view === "runs" || view === "unattended") && <section className="card"><h3><Terminal size={17} /> Workspace processes</h3>
                     {!bootstrap.jobs.length && <p>No workspace jobs yet.</p>}
                     <div className="job-list">{bootstrap.jobs.map((item: Json) => <button className={`job ${jobId === item.id ? "selected" : ""}`} key={item.id} onClick={() => setJobId(item.id)}>
-                        <span>{item.metadata.action}</span><span>{item.status}</span></button>)}</div>
+                        <span>{item.metadata.action ?? item.name}</span><span>{item.status}</span></button>)}</div>
                     {job && <><div className="actions"><span>Process: {job.status} · Exit: {job.exit_code ?? "pending"}</span>
                         {active(job) && <button className="button secondary" disabled={busy} onClick={() => void perform(async () => { await api(`/jobs/${job.id}/cancel`, {}); await refresh(); })}>Stop process</button>}</div>
                         <pre aria-label="Job output">{log || "Waiting for output…"}</pre>
