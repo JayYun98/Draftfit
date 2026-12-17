@@ -112,6 +112,9 @@ def _opencode(folder, origin):
     )
     env = {
         "OPENCODE_CONFIG_CONTENT": json.dumps(config),
+        # OpenCode 1.x also scans ~/.opencode for plugins independent of XDG.
+        "OPENCODE_TEST_HOME": str(folder),
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
         "OPENCODE_DISABLE_AUTOUPDATE": "true",
         "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
         "OPENCODE_DISABLE_MODELS_FETCH": "true",

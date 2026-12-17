@@ -37,13 +37,16 @@ it("preserves schedule edits when registering a source and sends only writable s
 it("shows the failed run and duplicate receipt while local execution is disabled", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ recipes, sources: [{ id: "1", kind: "pi", path: "data" }],
         schedule: { enabled: false, interval_minutes: 60, recipe: "tiny" }, next_run_at: null,
-        runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5 },
+        runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5,
+            serve_command: "draftfit trace serve --device mps --batch /tmp/example" },
             { id: "r2", started_at: null, status: "failed", error: "Invalid training recipe" }] }));
     render(<TraceTraining allowExecution={false} />);
     const receipt = await screen.findByText(/Unchanged \(duplicate skipped\)/);
     expect(receipt.textContent).toContain(new Date(1700000000000).toLocaleString());
     fireEvent.click(receipt);
     expect(screen.getByLabelText("Run output").textContent).toBe("previous");
+    expect(screen.getByLabelText("Start local draft").textContent).toContain("--batch /tmp/example");
+    expect(screen.getByLabelText("Try the draft").textContent).toContain("trace ask pi");
     expect(screen.getByText("Invalid training recipe")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
 });

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
 import threading
 import time
 import uuid
@@ -14,10 +15,42 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from draftfit.agent_traces.formats import SourceKind
+from draftfit.agent_traces.receipts import original
 from draftfit.agent_traces.recipes import RecipeName, recipe_catalog, resolve_recipe
 from draftfit.agent_traces.storage import save
 
 ACTIVE = ("queued", "running", "cancelling")
+
+
+def _run_result(batch):
+    """Describe the original export even when a scheduled batch skipped training."""
+    receipt = json.loads((batch / "result.json").read_text())
+    output = Path(receipt["output"]).resolve()
+    if output.parent.parent != batch.parent or output.name != "training":
+        raise ValueError("This export is outside the trace workspace.")
+    source = original(batch)
+    training = source["training"]
+    result = {
+        "status": "unchanged" if receipt.get("unchanged") else "succeeded",
+        "call_count": receipt["call_count"],
+        "output": str(output),
+        "metrics": training.get("metrics", {}),
+        "checkpoint": training.get("checkpoint"),
+        "sessions": {k: len(v) for k, v in training.get("split", {}).items()},
+    }
+    if source.get("checkpoint_sha256") and training.get("device") in {"mps", "cuda"}:
+        result["serve_command"] = shlex.join(
+            [
+                "draftfit",
+                "trace",
+                "serve",
+                "--device",
+                training["device"],
+                "--batch",
+                str(batch),
+            ]
+        )
+    return result
 
 
 class Source(BaseModel):
@@ -80,19 +113,14 @@ class TraceTraining:
                     for k in ("id", "status", "started_at", "finished_at", "error")
                 }
                 result = self.store.path(job["metadata"]["folder"]) / "result.json"
-                if job["status"] == "succeeded" and result.is_file():
-                    receipt = json.loads(result.read_text())
-                    run.update(
-                        call_count=receipt["call_count"], output=receipt["output"]
-                    )
-                    training = receipt.get("training", {})
-                    run["metrics"] = training.get("metrics", {})
-                    run["checkpoint"] = training.get("checkpoint")
-                    run["sessions"] = {
-                        k: len(v) for k, v in training.get("split", {}).items()
-                    }
-                    if receipt.get("unchanged"):
-                        run["status"] = "unchanged"
+                if job["status"] == "succeeded":
+                    try:
+                        run.update(_run_result(result.parent))
+                    except (KeyError, TypeError, ValueError, OSError):
+                        run.update(
+                            status="unavailable",
+                            error="Cannot read the original export record. Restore the batch folder or retrain.",
+                        )
                 if run["status"] == "failed" and not run["error"]:
                     run["error"] = "Training failed. Open the job log for details."
                 runs.append(run)

@@ -1,3 +1,5 @@
+import json
+import shlex
 import time
 
 from fastapi.testclient import TestClient
@@ -66,6 +68,51 @@ def test_sources_and_schedule_survive_restart_but_execution_needs_opt_in(tmp_pat
         assert view["next_run_at"] > time.time()
         client.delete(API + "/sources/" + source["id"]).raise_for_status()
         assert not client.get(API).json()["sources"]
+
+
+def test_reused_export_is_actionable_but_missing_source_is_not(tmp_path):
+    app = create_app(tmp_path, tmp_path / "state with spaces")
+    with TestClient(app) as client:
+        login(client)
+        store = app.state.store
+        batch = store.path("trace-batches/reuse")
+        source = store.path("trace-batches/original")
+        source.mkdir(parents=True)
+        batch.mkdir()
+        store.put(
+            "job",
+            {
+                "id": "reuse",
+                "name": "trace-training",
+                "status": "succeeded",
+                "metadata": {"folder": "trace-batches/reuse"},
+            },
+        )
+        common = dict(
+            output=str(source / "training"),
+            call_count=9,
+            fingerprint="same",
+            checkpoint_sha256="digest",
+            snapshot_sha256="snapshot",
+        )
+        (batch / "result.json").write_text(json.dumps(dict(common, unchanged=True)))
+        training = dict(
+            checkpoint=str(source / "training" / "checkpoint"),
+            device="mps",
+            split={"test": ["team-a"]},
+            metrics={"optimizer_steps": 6},
+        )
+        original = source / "result.json"
+        original.write_text(json.dumps(dict(common, training=training)))
+        run = client.get(API).json()["runs"][0]
+        assert run["status"] == "unchanged"
+        assert run["sessions"] == {"test": 1}
+        assert run["checkpoint"] == training["checkpoint"]
+        assert shlex.split(run["serve_command"])[-2:] == ["--batch", str(batch)]
+        original.unlink()
+        unavailable = client.get(API).json()["runs"][0]
+        assert unavailable["status"] == "unavailable"
+        assert "serve_command" not in unavailable
 
 
 def test_disable_after_checkpoint_has_moved(tmp_path):
