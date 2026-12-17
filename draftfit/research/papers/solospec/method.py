@@ -132,7 +132,7 @@ def experiment(cfg):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(cfg.seed)
+        torch.default_generator.manual_seed(cfg.seed)
         return _run(cfg, AutoModelForCausalLM, AutoTokenizer)
 
 
@@ -153,6 +153,8 @@ def _run(cfg, model_cls, tokenizer_cls):
         raise ValueError(
             "requires dense Qwen3 and an available number of output projections"
         )
+    if any(kind != "full_attention" for kind in net.config.layer_types):
+        raise ValueError("SoloSpec requires full attention in every Qwen3 layer")
     mask_id = tokenizer.convert_tokens_to_ids("<|fim_pad|>")
     if mask_id is None or tokenizer.convert_ids_to_tokens(mask_id) != "<|fim_pad|>":
         raise ValueError("missing <|fim_pad|> mask token")

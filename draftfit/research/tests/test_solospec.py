@@ -93,3 +93,12 @@ class SoloSpecTests(unittest.TestCase):
             self.assertEqual(replay["before"], result["after"])
             for k, v in torch.load(root / "eval/adapter.pt", weights_only=True).items():
                 torch.testing.assert_close(v, weights[k], atol=0, rtol=0)
+
+            import json
+
+            config_path = base / "config.json"
+            data = json.loads(config_path.read_text())
+            data.update(layer_types=["sliding_attention"] * 3, sliding_window=4)
+            config_path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "requires full attention"):
+                run(cfg.model_copy(update={"output_dir": str(root / "sliding")}))

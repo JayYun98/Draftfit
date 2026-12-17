@@ -1,7 +1,7 @@
 # SoloSpec greedy self-drafting
 
 This CPU research recipe adds rank-r residuals to the output attention projections
-of the last N layers of a local dense Qwen3 checkpoint. A frozen causal prefill
+of the last N layers of a local dense Qwen3 checkpoint with full attention in every layer. Sliding attention is unsupported. A frozen causal prefill
 supplies the first token and prefix cache. With the adapter on, the model reads
 that token and mask slots with bidirectional attention and proposes the remaining
 tokens in parallel. With the adapter off, it verifies the block causally.
