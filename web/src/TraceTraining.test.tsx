@@ -20,8 +20,10 @@ it("preserves schedule edits when registering a source and sends only writable s
     render(<TraceTraining allowExecution />);
     fireEvent.change(await screen.findByLabelText("Training recipe"), { target: { value: "tiny-cpu" } });
     fireEvent.change(screen.getByLabelText("Local trace path"), { target: { value: "./traces" } });
+    fireEvent.change(screen.getByLabelText("Contributor ID (optional)"), { target: { value: "alpha" } });
     fireEvent.click(screen.getByRole("button", { name: "Add source" }));
     await screen.findByRole("button", { name: "Remove ./traces" });
+    expect(screen.getByText(/Contributor: alpha/)).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Enable automatic runs"));
     fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
     await screen.findByText(/^Next run:/);

@@ -2,6 +2,35 @@
 
 import hashlib
 import json
+import re
+
+
+def scope_call(call, contributor):
+    """Qualify session and fork keys together, before deduplication or splitting."""
+    if contributor is None:
+        if any(
+            str(call.get(k, "")).startswith("df-member:")
+            for k in ("session_id", "parent_session_id")
+        ):
+            raise ValueError("Reserved contributor session ID.")
+        return call
+    if not isinstance(contributor, str) or not re.fullmatch(
+        r"[a-zA-Z0-9_.-]{1,64}", contributor
+    ):
+        raise ValueError(
+            "Use a contributor ID with 1–64 letters, digits, dots, dashes or underscores."
+        )
+    scoped = dict(call)
+    for key in (
+        "session_id",
+        "parent_session_id",
+        "session_file_ref",
+        "parent_session_ref",
+    ):
+        if key in call:
+            scoped[key] = f"df-member:{contributor}:{call[key]}"
+    scoped["provenance"] = {**call["provenance"], "contributor": contributor}
+    return scoped
 
 
 def resolve_pi_file(files, ref):
@@ -57,6 +86,7 @@ def split_call_sessions(calls, previous, session_split, *, eligible_sessions=Non
             if call.get("source") != "pi":
                 continue
             copied = [call[k] for k in ("call_id", "messages", "response")]
+            copied.append(call.get("provenance", {}).get("contributor"))
             key = hashlib.sha256(json.dumps(copied, sort_keys=True).encode()).digest()
             session = call["session_id"]
             left = root_of(entries.setdefault(key, session))

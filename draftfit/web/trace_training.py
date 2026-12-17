@@ -25,6 +25,7 @@ class Source(BaseModel):
     kind: SourceKind
     path: str | None = Field(default=None, min_length=1)
     managed: bool = False
+    contributor: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
     project_cwd: str | None = None
     recent_sessions: int = Field(default=4, ge=2, le=100)
 
@@ -152,6 +153,10 @@ class TraceTraining:
                     str(project) if body.project_cwd is not None else None,
                     body.recent_sessions if body.project_cwd is not None else None,
                 ):
+                    if source.get("contributor") != body.contributor:
+                        raise ValueError(
+                            "This source already belongs to a different contributor."
+                        )
                     return source
             return self.store.put(
                 "trace_source",
@@ -159,6 +164,7 @@ class TraceTraining:
                     "id": uuid.uuid4().hex,
                     "kind": body.kind,
                     "managed": body.managed,
+                    **({"contributor": body.contributor} if body.contributor else {}),
                     "path": str(path),
                     **(
                         {

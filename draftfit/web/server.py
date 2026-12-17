@@ -119,6 +119,8 @@ def create_app(
         openapi_url=None,
         lifespan=lifespan,
     )
+    from draftfit.agent_traces.otlp import OTLP_PATHS
+
     from .trace_ingress import install_ingress
 
     install_ingress(app, store)
@@ -144,7 +146,7 @@ def create_app(
                     {"detail": "Request origin is not allowed."}, status_code=403
                 )
             if (
-                request.url.path != "/v1/traces"
+                request.url.path not in OTLP_PATHS
                 and request.headers.get("x-draftfit-token") != token
             ):
                 return JSONResponse(

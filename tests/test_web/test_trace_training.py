@@ -11,6 +11,23 @@ def login(client):
     client.headers["x-draftfit-token"] = client.get("/api/bootstrap").json()["token"]
 
 
+def test_a_contributor_cannot_be_silently_replaced(tmp_path):
+    folder = tmp_path / "inbox"
+    folder.mkdir()
+    source = {"kind": "otel", "path": str(folder), "contributor": "worker-1"}
+    with TestClient(create_app(tmp_path, tmp_path / "state")) as client:
+        login(client)
+
+        def add(label):
+            return client.post(API + "/sources", json={**source, "contributor": label})
+
+        first = add("worker-1").json()
+        assert first["contributor"] == "worker-1"
+        assert add("worker-1").json() == first
+        assert add("worker-2").status_code == 400
+        assert add("../invalid").status_code == 422
+
+
 def test_sources_and_schedule_survive_restart_but_execution_needs_opt_in(tmp_path):
     data = tmp_path / "source"
     data.mkdir()

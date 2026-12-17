@@ -9,6 +9,28 @@ from draftfit.agent_traces.storage import CallSnapshot
 
 
 class BatchSnapshotTest(unittest.TestCase):
+    def test_colliding_team_ids_are_separate_and_retries_are_idempotent(self):
+        fixture = Path("examples/data/agent_traces/message-trace.json")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            sources = []
+            for name in ("one", "two"):
+                path = folder / (name + ".json")
+                path.write_text(fixture.read_text().replace("12", name))
+                sources.append(
+                    {"kind": "transcript", "path": str(path), "contributor": name}
+                )
+            report = snapshot([*sources, sources[0]], folder)
+            self.assertEqual((report["session_count"], report["call_count"]), (2, 4))
+            calls = list(CallSnapshot(folder / "calls.jsonl"))
+            self.assertEqual(len({call["session_id"] for call in calls}), 2)
+            for call in calls:
+                self.assertIn(
+                    call["provenance"]["contributor"], call["messages"][2]["content"]
+                )
+            with self.assertRaisesRegex(ValueError, "two contributors"):
+                snapshot([sources[0], {**sources[0], "contributor": "two"}], folder)
+
     def test_one_transcript_emits_exactly_two_causal_text_examples(self):
         from draftfit.agent_traces.sources import read_calls
 

@@ -173,6 +173,17 @@ def test_workspace_tokens_over_http(tmp_path, monkeypatch):
             (path,) = Path(registered["path"]).glob("*.json")
             (call,) = read_calls("otel", path)
             assert call["messages"][0]["content"] == "chunked exchange"
+            logs = (
+                batch.replace(b"resourceSpans", b"resourceLogs")
+                .replace(b"scopeSpans", b"scopeLogs")
+                .replace(b'"spans"', b'"logRecords"')
+            )
+            assert exchange("POST", "/v1/logs", logs, ui)[0] == 401
+            assert exchange("POST", "/v1/logs", batch, producer)[0] == 400
+            assert exchange("POST", "/v1/logs", logs, producer) == (200, {})
+            from draftfit.agent_traces.dataset import snapshot
+
+            assert snapshot([registered], tmp_path)["call_count"] == 1
         finally:
             client.close()
             server.should_exit = True

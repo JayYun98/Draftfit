@@ -8,11 +8,11 @@ type Kind = keyof typeof sourceKinds;
 type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null };
 type Run = { id: string; status: string; started_at: number | null; finished_at: number | null;
     error: string | null; call_count: number | null; output: unknown; checkpoint?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
-type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
+type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; contributor?: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
 const root = "/trace-training";
 const time = (seconds: number | null) => seconds == null ? "—" : new Date(seconds * 1000).toLocaleString();
 function ConnectionSetup({ kind }: { kind: Kind }) {
-    return kind === "otel" ? <p className="muted">Send OTLP traces to <code>{window.location.origin}/v1/traces</code>.
+    return kind === "otel" ? <p className="muted">Send OTLP traces to <code>{window.location.origin}/v1/traces</code> or logs to <code>{window.location.origin}/v1/logs</code>.
         {" "}Set <code>DRAFTFIT_PRODUCER_TOKEN</code> on the workspace server and send its value as a Bearer token in the producer’s Authorization header.</p>
         : <p className="muted">Set <code>LANGFUSE_BASE_URL</code>, <code>LANGFUSE_PUBLIC_KEY</code> and <code>LANGFUSE_SECRET_KEY</code> in the workspace server environment.
             Draftfit pulls traces into the local spool before each batch.</p>;
@@ -29,6 +29,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
     const [managed, setManaged] = useState(false);
     const supportsManaged = kind === "otel" || kind === "langfuse";
     const [path, setPath] = useState("");
+    const [contributor, setContributor] = useState("");
     const [watch, setWatch] = useState(false);
     const projectWatch = kind === "codex" && watch;
     const [draft, setDraft] = useState<Schedule | null>(null);
@@ -63,13 +64,16 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
             {!data ? <p>{loadError ? "Trace sources could not be loaded." : "Loading trace sources…"}</p> : <>
                 {data.sources.length ? <ul className="trace-sources">{data.sources.map(source =>
                     <li key={source.id}><div><strong>{sourceKinds[source.kind]}</strong>{source.managed && <small> · Managed connection</small>}
+                        {source.contributor && <small> · Contributor: {source.contributor}</small>}
                         {source.managed && <div>Local spool path</div>}<code>{source.project_cwd ?? source.path}</code>{source.project_cwd && <small>Watching the {source.recent_sessions} most recent Codex sessions in this project.</small>}
                         {source.managed && <details><summary>Connection setup</summary><ConnectionSetup kind={source.kind} /></details>}</div>
                         <button className="button secondary" disabled={busy} aria-label={`Remove ${source.path}`}
                             onClick={() => void change(async () => { await api(root + "/sources/" + encodeURIComponent(source.id), undefined, "DELETE"); })}>Remove</button></li>
                 )}</ul> : <p>No sources yet. Add a local trace path to get started.</p>}
                 <form onSubmit={e => { e.preventDefault(); void change(async () => {
-                    await api(root + "/sources", projectWatch ? {kind, project_cwd: path.trim(), recent_sessions: 4} : managed ? { kind, managed: true } : { kind, path: path.trim() }); setPath("");
+                    const source = projectWatch ? {kind, project_cwd: path.trim(), recent_sessions: 4} : managed ? { kind, managed: true } : { kind, path: path.trim() };
+                    await api(root + "/sources", contributor ? {...source, contributor} : source);
+                    setPath(""); setContributor("");
                 }); }}><div className="form-grid">
                     {kind === "codex" && <label className="trace-toggle"><input type="checkbox" checked={watch}
                         onChange={e => { setWatch(e.target.checked); setPath(""); }} />Watch recent sessions for a project</label>}
@@ -78,7 +82,10 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                     {supportsManaged && <label>Connection<select value={managed ? "managed" : "local"} disabled={busy}
                         onChange={e => setManaged(e.target.value === "managed")}>
                         <option value="local">Local file or folder</option><option value="managed">Managed connection</option></select></label>}
-                    {managed ? <div className="full"><ConnectionSetup kind={kind} /></div> : <label>{projectWatch ? "Project directory" : "Local trace path"}<input required value={path} disabled={busy} onChange={e => setPath(e.target.value)} /></label>}</div>
+                    {managed ? <div className="full"><ConnectionSetup kind={kind} /></div> : <label>{projectWatch ? "Project directory" : "Local trace path"}<input required value={path} disabled={busy} onChange={e => setPath(e.target.value)} /></label>}
+                    <label>Contributor ID (optional)<input value={contributor} disabled={busy} maxLength={64} pattern="[A-Za-z0-9_.\-]+" aria-describedby="contributor-help" onChange={e => setContributor(e.target.value)} /></label>
+                    <p id="contributor-help" className="muted">For team training, give each person a separate folder and a stable ID. This keeps identical session IDs apart.</p>
+                </div>
                     <button className="button secondary" disabled={busy || (!managed && !path.trim())}>Add source</button></form>
             </>}
         </section>

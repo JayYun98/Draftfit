@@ -53,7 +53,7 @@ def source_files(source):
 
 
 def snapshot(sources, folder):
-    from .lineage import resolve_pi_file
+    from .lineage import resolve_pi_file, scope_call
     from .sources import read_calls
 
     hasher = hashlib.sha256()
@@ -66,9 +66,16 @@ def snapshot(sources, folder):
         index.execute(
             "CREATE TABLE calls (session, trace, call, body, PRIMARY KEY(session, trace, call)) WITHOUT ROWID"
         )
+        owners = {}
         for source in sources:
+            contributor = source.get("contributor")
             for path in source_files(source):
-                for call in read_calls(source["kind"], path):
+                if owners.setdefault(path.resolve(), contributor) != contributor:
+                    raise ValueError(
+                        "The same trace file cannot belong to two contributors."
+                    )
+                for raw in read_calls(source["kind"], path):
+                    call = scope_call(raw, contributor)
                     key = tuple(
                         str(call[k]) for k in ("session_id", "trace_id", "call_id")
                     )
