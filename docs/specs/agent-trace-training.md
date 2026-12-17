@@ -1,5 +1,19 @@
 # Local agent calls to scheduled draft training
 
+## Local deployment acceptance
+
+Verify a new exported draft through the installed loopback service. Compare
+its greedy tokens against the same frozen target on fresh prompts. Check
+Pi, Hermes, OpenCode, Codex and Claude Code with isolated client settings.
+Record which clients reached the model, which replies each consumed, and
+which profiles were tested. Keep raw model inputs local.
+
+Accept complete calls through OTLP even when a producer sends logs. Preserve
+session boundaries across registered contributors. For native captures check
+the target revision, original prompt and completion IDs, and supervision mask
+before training. Verify template replay separately. Exercise unchanged reuse,
+damaged checkpoint rejection and rollback. Keep live serving opt-in.
+
 A workspace operator can register local session files or directories, enable
 a collector, pick a draft recipe and schedule, and inspect the resulting local
 checkpoint. This feature operates while the loopback workspace is running.

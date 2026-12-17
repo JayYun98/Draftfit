@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -91,13 +92,7 @@ def train_batch(
     )
 
 
-def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
-    """Return checkpoint path, metrics, replay fidelity counts and session split.
-
-    tiny-cpu uses a seeded random teacher. qwen3-4b-dspark uses pinned Qwen3
-    weights and one BF16 CUDA or MPS device. Both perform one pass over training calls.
-    Losses are per-call means on the corresponding partition.
-    """
+def _settings(recipe):
     base_draft = None
     profile = recipe
     settings = {}
@@ -125,9 +120,16 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
             raise ValueError("expected qwen3-4b-dspark recipe and a local base_draft")
         profile = settings["recipe"]
         base_draft = (recipe_file.parent / settings["base_draft"]).resolve(strict=True)
-    output = Path(output).resolve()
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
-        raise FileExistsError("training output must be new or empty")
+    for key in ("max_steps", "max_eval_steps", "max_length", "num_anchors"):
+        if key in settings and (type(settings[key]) is not int or settings[key] < 1):
+            raise ValueError(f"{key} must be a positive integer")
+    trainable = settings.get("trainable", "all")
+    if trainable not in {"all", "heads"}:
+        raise ValueError("trainable must be all or heads")
+    return profile, base_draft, settings, trainable
+
+
+def _device(profile, settings):
     device = settings.get("device", "cpu" if profile == "tiny-cpu" else "auto")
     if device == "auto":
         device = (
@@ -148,12 +150,10 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         and torch.backends.mps.is_macos_or_newer(14, 0)
     ):
         raise RuntimeError("BF16 MPS requires an available MPS device on macOS 14+")
-    for key in ("max_steps", "max_eval_steps", "max_length", "num_anchors"):
-        if key in settings and (type(settings[key]) is not int or settings[key] < 1):
-            raise ValueError(f"{key} must be a positive integer")
-    trainable = settings.get("trainable", "all")
-    if trainable not in {"all", "heads"}:
-        raise ValueError("trainable must be all or heads")
+    return device
+
+
+def _models(profile, device, base_draft, settings):
     with torch.random.fork_rng(devices=[]):
         torch.default_generator.manual_seed(29)
         teacher, tokenizer, config = (
@@ -198,7 +198,128 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         num_anchors=settings.get("num_anchors", 8 if profile == "tiny-cpu" else 64),
         anchor_sampling="uniform",
     )
-    limit = min(settings.get("max_length", 4096), config.max_position_embeddings)
+    return teacher, tokenizer, draft, capture, wrapper
+
+
+def _optimizer(draft, trainable, profile):
+    # AdamW keeps moments in parameter dtype. Preserve sub-BF16 updates.
+    if trainable == "heads":
+        draft.requires_grad_(False)
+        for module in (draft.markov_head, draft.confidence_head):
+            if module is not None:
+                module.float().requires_grad_(True)
+    else:
+        draft.float()
+    trainable_params = [p for p in draft.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(
+        trainable_params, lr=1e-3 if profile == "tiny-cpu" else 1e-4
+    )
+    return optimizer, trainable_params
+
+
+@dataclass
+class _Step:
+    capture: OfflineTransformersCapture
+    wrapper: OnlineDSparkModel
+    optimizer: torch.optim.AdamW
+    parameters: list[torch.nn.Parameter]
+    updates: int = 0
+
+    def loss(self, window, device, train):
+        ids = torch.tensor([window.ids], device=device)
+        features = self.capture.capture(
+            input_ids=ids,
+            attention_mask=torch.ones_like(ids),
+            loss_mask=torch.tensor([window.loss_mask], device=device),
+        )
+        with (
+            torch.set_grad_enabled(train),
+            torch.autocast(
+                device.type,
+                dtype=torch.bfloat16,
+                enabled=device.type != "cpu",
+            ),
+        ):
+            loss, _, _ = self.wrapper(
+                input_ids=ids,
+                loss_mask=features.loss_mask,
+                hidden_states=features.hidden_states,
+                target_last_hidden_states=features.last_hidden_states,
+            )
+            if not torch.isfinite(loss):
+                raise ValueError("nonfinite DSpark loss")
+            if train:
+                self.optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(
+                    self.parameters, 1.0, error_if_nonfinite=True
+                )
+                self.optimizer.step()
+                self.updates += 1
+        return float(loss.detach())
+
+
+def _fit(dataset, tokenizer, limit, caps, draft, step):
+    metrics = {}
+    diagnostics = []
+    for name in ("train", "eval"):
+        train = name == "train"
+        draft.train(train)
+        losses = []
+        step_count = 0
+        for diag, windows in dataset.groups(name, tokenizer, limit, caps[name]):
+            window_losses = [
+                step.loss(window, draft.device, train) for window in windows
+            ]
+            step_count += len(window_losses)
+            diagnostics.append(diag)
+            losses.append(sum(window_losses) / len(window_losses))
+        metrics[name + "_windows"] = step_count
+        metrics[name + "_calls"] = len(losses)
+        metrics[name + "_loss"] = sum(losses) / len(losses)
+    metrics["optimizer_steps"] = step.updates
+    return metrics, diagnostics
+
+
+def _export(draft, dtype, staged):
+    draft.to(dtype=dtype).save_pretrained(staged / "checkpoint")
+    saved, status = DSparkDraftModel.from_pretrained(
+        staged / "checkpoint",
+        dtype="auto",
+        output_loading_info=True,
+    )
+    if any(
+        status.get(k)
+        for k in (
+            "missing_keys",
+            "unexpected_keys",
+            "mismatched_keys",
+            "error_msgs",
+        )
+    ):
+        raise ValueError("exported DSpark checkpoint did not reload cleanly")
+    reloaded = saved.state_dict()
+    for key, weight in draft.state_dict().items():
+        if not torch.equal(weight.cpu(), reloaded[key]):
+            raise ValueError("exported DSpark weight differs after reload")
+
+
+def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
+    """Return checkpoint path, metrics, replay fidelity counts and session split.
+
+    tiny-cpu uses a seeded random teacher. qwen3-4b-dspark uses pinned Qwen3
+    weights and one BF16 CUDA or MPS device. Both perform one pass over training calls.
+    Losses are per-call means on the corresponding partition.
+    """
+    profile, base_draft, settings, trainable = _settings(recipe)
+    output = Path(output).resolve()
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise FileExistsError("training output must be new or empty")
+    device = _device(profile, settings)
+    teacher, tokenizer, draft, capture, wrapper = _models(
+        profile, device, base_draft, settings
+    )
+    limit = min(settings.get("max_length", 4096), draft.config.max_position_embeddings)
     if limit < 4:
         raise ValueError("max_length must allow at least four tokens")
     caps = {
@@ -212,88 +333,10 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         if profile == "tiny-cpu":
             teacher.save_pretrained(staged / "target")
             tokenizer.save_pretrained(staged / "target")
-        # AdamW keeps moments in parameter dtype. Preserve sub-BF16 updates.
-        if trainable == "heads":
-            draft.requires_grad_(False)
-            for module in (draft.markov_head, draft.confidence_head):
-                if module is not None:
-                    module.float().requires_grad_(True)
-        else:
-            draft.float()
-        trainable_params = [p for p in draft.parameters() if p.requires_grad]
-        optimizer = torch.optim.AdamW(
-            trainable_params, lr=1e-3 if profile == "tiny-cpu" else 1e-4
-        )
-
-        metrics = {"optimizer_steps": 0}
-        diagnostics = []
-        for name in ("train", "eval"):
-            train = name == "train"
-            draft.train(train)
-            losses = []
-            step_count = 0
-            for diag, windows in dataset.groups(name, tokenizer, limit, caps[name]):
-                window_losses = []
-                for window in windows:
-                    ids = torch.tensor([window.ids], device=teacher.device)
-                    features = capture.capture(
-                        input_ids=ids,
-                        attention_mask=torch.ones_like(ids),
-                        loss_mask=torch.tensor(
-                            [window.loss_mask], device=teacher.device
-                        ),
-                    )
-                    with (
-                        torch.set_grad_enabled(train),
-                        torch.autocast(
-                            teacher.device.type,
-                            dtype=torch.bfloat16,
-                            enabled=teacher.device.type != "cpu",
-                        ),
-                    ):
-                        loss, _, _ = wrapper(
-                            input_ids=ids,
-                            loss_mask=features.loss_mask,
-                            hidden_states=features.hidden_states,
-                            target_last_hidden_states=features.last_hidden_states,
-                        )
-                        if not torch.isfinite(loss):
-                            raise ValueError("nonfinite DSpark loss")
-                        if train:
-                            optimizer.zero_grad(set_to_none=True)
-                            loss.backward()
-                            torch.nn.utils.clip_grad_norm_(
-                                trainable_params, 1.0, error_if_nonfinite=True
-                            )
-                            optimizer.step()
-                            metrics["optimizer_steps"] += 1
-                    step_count += 1
-                    window_losses.append(float(loss.detach()))
-                diagnostics.append(diag)
-                losses.append(sum(window_losses) / len(window_losses))
-            metrics[name + "_windows"] = step_count
-            metrics[name + "_calls"] = len(losses)
-            metrics[name + "_loss"] = sum(losses) / len(losses)
-        draft.to(dtype=teacher.dtype).save_pretrained(staged / "checkpoint")
-        saved, status = DSparkDraftModel.from_pretrained(
-            staged / "checkpoint",
-            dtype="auto",
-            output_loading_info=True,
-        )
-        if any(
-            status.get(k)
-            for k in (
-                "missing_keys",
-                "unexpected_keys",
-                "mismatched_keys",
-                "error_msgs",
-            )
-        ):
-            raise ValueError("exported DSpark checkpoint did not reload cleanly")
-        reloaded = saved.state_dict()
-        for key, weight in draft.state_dict().items():
-            if not torch.equal(weight.cpu(), reloaded[key]):
-                raise ValueError("exported DSpark weight differs after reload")
+        optimizer, trainable_params = _optimizer(draft, trainable, profile)
+        step = _Step(capture, wrapper, optimizer, trainable_params)
+        metrics, diagnostics = _fit(dataset, tokenizer, limit, caps, draft, step)
+        _export(draft, teacher.dtype, staged)
         (staged / "session-split.json").write_text(json.dumps(dataset.history))
         staged.rename(output)
     return {
