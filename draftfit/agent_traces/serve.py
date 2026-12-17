@@ -240,6 +240,10 @@ def serve(args):
 
     arm = args.arm or ("adapted" if args.batch else "target")
     engine = Engine(args.batch, arm, args.device, args.max_tokens, args.max_prompt)
+    if args.expect_draft and (
+        arm != "adapted" or engine.info["draft_sha256"] != args.expect_draft
+    ):
+        raise ValueError("The batch no longer matches the installed draft.")
     with Service(
         engine, args.port, args.capture, allow_tools=args.allow_tools
     ) as server:

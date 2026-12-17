@@ -147,12 +147,23 @@ def _get(port, path):
         conn.close()
 
 
-def health(port):
-    status = _get(port, "/health")
+def health(port, expected=None):
+    if not 1 <= port <= 65535:
+        raise ValueError("Use a port from 1 to 65535.")
+    try:
+        status = _get(port, "/health")
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise ValueError(
+            f"No Draftfit service on 127.0.0.1:{port}. Start trace serve or check the port."
+        ) from exc
     if status.get("mode") != "greedy-text" or not status.get("supports_receipts"):
         raise ValueError(
             "Expected a Draftfit service with per-run receipts. Check the port and version."
         )
+    if expected and (
+        status.get("arm") != "adapted" or status.get("draft_sha256") != expected
+    ):
+        raise ValueError("The running service does not match the selected draft.")
     return status
 
 
@@ -192,9 +203,7 @@ def ask(args):
         raise ValueError(
             f"Install {binary(args.client)} and make it available on PATH."
         )
-    if not 1 <= args.port <= 65535:
-        raise ValueError("Use a port from 1 to 65535.")
-    before = health(args.port)
+    before = health(args.port, args.expect_draft)
     if args.capture_session and not before["capture_enabled"]:
         raise ValueError(
             "This server has capture off. Start it with --capture DIR first."

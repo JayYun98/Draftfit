@@ -193,7 +193,21 @@ def _data_commands(actions):
 
 def _serving_commands(actions):
     from .clients import PROFILES, ask
+    from .installation import install, status
 
+    setup = actions.add_parser(
+        "install", help="Create removable launchers for this batch"
+    )
+    setup.add_argument("--batch", type=Path, required=True)
+    setup.add_argument("--output", type=Path, required=True)
+    setup.add_argument("--device", choices=("mps", "cuda", "cpu"))
+    setup.add_argument("--port", type=int, default=8091)
+    setup.set_defaults(run=install)
+    check = actions.add_parser(
+        "status", help="Check the local server, draft digest and clients on PATH"
+    )
+    check.set_defaults(run=status)
+    check.add_argument("--port", type=int, default=8091)
     agent = actions.add_parser(
         "ask", help="Run an installed client once with a local text profile"
     )
@@ -216,6 +230,10 @@ def _serving_commands(actions):
     serve.add_argument("--port", type=int, default=8091)
     serve.add_argument("--max-tokens", type=int, default=256)
     serve.add_argument("--max-prompt", type=int, default=16384)
+    for item in (agent, serve, check):
+        item.add_argument(
+            "--expect-draft", help="Require an adapted draft with this SHA-256 digest"
+        )
     serve.add_argument(
         "--allow-tools",
         action="store_true",

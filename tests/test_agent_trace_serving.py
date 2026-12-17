@@ -3,6 +3,8 @@
 import contextlib
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -122,12 +124,39 @@ class ServerTests(unittest.TestCase):
                         self.assertGreater(
                             health(server.server_port)["last"]["draft_rounds"], 0
                         )
+                        self.check_launchers(folder, reused, server.server_port, status)
             self.assertEqual(output, [output[0]] * 3)
             checkpoint = Path(again["checkpoint"]) / "model.safetensors"
             with checkpoint.open("ab") as f:
                 f.write(b"corrupt")
             with self.assertRaisesRegex(ValueError, "digest"):
                 Engine(reused, "adapted", "cpu", 16, 256)
+
+    def check_launchers(self, folder, reused, port, status):
+        dest = folder / "draft's commands"
+        with patch(
+            "draftfit.agent_traces.installation._installed_python",
+            return_value=[sys.executable],
+        ):
+            args = ["install", "--batch", reused, "--output", dest, "--port", port]
+            result = cli(*args)
+            self.assertEqual(result["draft_sha256"], status["draft_sha256"])
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                cli(*args)
+        self.assertEqual(
+            json.loads(subprocess.check_output([dest / "status"]))["arm"], "adapted"
+        )
+        for client in ROUTES:
+            self.assertEqual((dest / ("ask-" + client)).stat().st_mode & 0o777, 0o700)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            health(port, "a" * 64)
+        extra = subprocess.run(
+            [dest / "ask-pi", "hello", "--port", "80"], capture_output=True
+        )
+        self.assertEqual(extra.returncode, 2)
 
     def test_only_deliberate_complete_sessions_are_recorded(self):
         engine = SimpleNamespace(info={"model": TARGET, "mode": "greedy-text"})
