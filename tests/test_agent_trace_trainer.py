@@ -36,6 +36,48 @@ def calls():
 
 
 class TraceTrainingTest(unittest.TestCase):
+    def test_native_completion_keeps_noncanonical_bytes_and_its_real_stop(self):
+        from draftfit.agent_traces.native import completion_evidence
+        from draftfit.agent_traces.recipes import TARGET
+        from draftfit.agent_traces.tokenization import validate_snapshot
+
+        _, tokenizer, _ = _tiny_models()
+        tokenizer.eos_token = tokenizer.convert_ids_to_tokens(255)
+        call = calls()[0]
+        prompt = prompt_ids(call, tokenizer)
+        tokens = tokenizer.encode("new reply", add_special_tokens=False) + [255]
+        call.update(
+            model=TARGET,
+            original_input_ids=prompt,
+            native_completion=completion_evidence(tokenizer, tokens),
+        )
+        validate_snapshot([call], tokenizer)
+        actual = tokenize_call(call, tokenizer, 4096)
+        self.assertEqual(actual.ids, prompt + tokens)
+        self.assertEqual(actual.loss_mask, [0] * len(prompt) + [1] * len(tokens))
+        for evidence in [
+            {"ids": tokens[:-1]},
+            {"ids": [True, 255]},
+            {"ids": [999, 255]},
+            {"ids": [255, 255]},
+            {"ids": [42, 255]},
+            {"revision": "other"},
+            {"template_sha256": "other"},
+        ]:
+            with self.subTest(evidence=evidence), self.assertRaises(ValueError):
+                tokenize_call(
+                    {
+                        **call,
+                        "native_completion": {**call["native_completion"], **evidence},
+                    },
+                    tokenizer,
+                    128,
+                )
+        with self.assertRaisesRegex(ValueError, "prompt"):
+            tokenize_call({**call, "original_input_ids": prompt[1:]}, tokenizer, 128)
+        with self.assertRaisesRegex(ValueError, "Call 2"):
+            validate_snapshot([call, calls()[0]], tokenizer)
+
     def test_leading_text_has_no_synthetic_end_of_turn(self):
         _, tokenizer, _ = _tiny_models()
         call = {**calls()[0], "response_boundary": "before_tool"}

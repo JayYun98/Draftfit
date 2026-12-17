@@ -358,7 +358,14 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         "trainable": trainable,
         "trainable_parameters": sum(p.numel() for p in trainable_params),
         "split_history": str(output / "session-split.json"),
-        "replay_fidelity": "template_reconstructed",
+        "replay_fidelity": _replay_fidelity(diagnostics),
         "replay": diagnostics,
         "source_fidelity": dataset.source_fidelity(),
     }
+
+
+def _replay_fidelity(diagnostics):
+    sources = {d["token_source"] for d in diagnostics}
+    if sources == {"native"}:
+        return "native"
+    return "mixed" if "native" in sources else "template_reconstructed"

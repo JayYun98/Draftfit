@@ -50,6 +50,7 @@ def _diagnostics(call, tokenizer, replay):
     original = call.get("original_input_ids", call.get("input_ids"))
     diag = {k: call[k] for k in ("session_id", "trace_id", "call_id", "fidelity")}
     diag.update(
+        token_source="native" if "native_completion" in call else "rendered",
         prompt_tokens=replay.prompt_length,
         response_tokens=len(replay.ids) - replay.prompt_length,
         original_input_diff=prompt_agreement(

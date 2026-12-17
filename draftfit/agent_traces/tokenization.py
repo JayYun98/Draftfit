@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from inspect import signature
 from itertools import takewhile
 
+from .native import verified_completion
+
 
 @dataclass(frozen=True)
 class Replay:
@@ -127,6 +129,10 @@ def tokenize_call(call, tokenizer, max_length):
     prompt = tokenizer.apply_chat_template(
         prefix, add_generation_prompt=True, **options
     )
+    if "native_completion" in call:
+        return Replay(
+            prompt + verified_completion(call, prompt, tokenizer), len(prompt)
+        )
     ids = tokenizer.apply_chat_template(
         prefix + replies,
         add_generation_prompt=False,
@@ -142,3 +148,16 @@ def tokenize_call(call, tokenizer, max_length):
     if len(ids) - len(prompt) < 2:
         raise ValueError("DSpark requires two consecutive response tokens")
     return Replay(ids, len(prompt))
+
+
+def validate_snapshot(calls, tokenizer):
+    """Reject damaged or mixed calls before allocating the target model."""
+    for index, call in enumerate(calls, 1):
+        if "native_completion" not in call:
+            raise ValueError(
+                f"Call {index} lacks native tokens. Use a dedicated capture folder or a text recipe."
+            )
+        try:
+            verified_completion(call, prompt_ids(call, tokenizer), tokenizer)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise ValueError(f"Native token check failed at call {index}.") from exc

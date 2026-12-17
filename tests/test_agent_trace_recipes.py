@@ -19,6 +19,17 @@ class RecipeTests(unittest.TestCase):
         base = Path("checkpoints/base")
         full = {"recipe": "qwen3-4b-dspark", "base_draft": str(base)}
         modes = {
+            "qwen3-4b-dspark-native": (
+                False,
+                dict(
+                    full,
+                    max_length=4096,
+                    max_steps=16,
+                    max_eval_steps=4,
+                    num_anchors=16,
+                    trainable="heads",
+                ),
+            ),
             "tiny-cpu": (False, None),
             "qwen3-4b-dspark": (True, full),
             "qwen3-4b-dspark-heads": (

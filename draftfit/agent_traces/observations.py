@@ -151,7 +151,7 @@ def _otel_messages(messages):
             yield msg
 
 
-_CAPTURE_FIELDS = ("chat_template_kwargs", "original_input_ids")
+_CAPTURE_FIELDS = ("chat_template_kwargs", "original_input_ids", "native_completion")
 _CAPTURE_LIMIT = 256 * 1024
 
 
@@ -166,6 +166,10 @@ def capture_attribute(name, value):
             )
         ):
             raise ValueError("Invalid captured input token IDs.")
+    elif name == "native_completion":
+        from .native import validate_evidence
+
+        validate_evidence(value)
     elif name != "chat_template_kwargs" or not isinstance(value, dict):
         raise ValueError("Invalid captured template arguments.")
     encoded = json.dumps(value, separators=(",", ":"), allow_nan=False)
@@ -188,6 +192,8 @@ def _otel_metadata(attrs):
         value = json.loads(raw)
         capture_attribute(name, value)
         metadata[name] = value
+    if "native_completion" in metadata and "original_input_ids" not in metadata:
+        raise ValueError("Native completion is missing its input tokens.")
     return metadata
 
 

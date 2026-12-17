@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .collector import refresh_sources
 from .dataset import prepare_snapshot
-from .recipes import resolve_recipe, target_tokenizer
+from .recipes import RecipeName, resolve_recipe, target_tokenizer
 from .storage import encode, save
 
 
@@ -43,6 +43,10 @@ def run(manifest):
         text_tokenizer=target_tokenizer() if resolved.select_long_text else None,
     )
     summary = dataset.summary.copy()
+    if recipe == RecipeName.NATIVE:
+        from .tokenization import validate_snapshot
+
+        validate_snapshot(dataset.calls, target_tokenizer())
     digest = hashlib.sha256()
     if dataset.lineage is not None:
         print("Trace selection: " + encode(summary["selection"]), flush=True)
@@ -70,6 +74,8 @@ def run(manifest):
         "lineage.py",
         "replay_dataset.py",
         "recipes.py",
+        "native.py",
+        "invocation.py",
     ):
         digest.update(Path(__file__).with_name(module).read_bytes())
     fingerprint = digest.hexdigest()

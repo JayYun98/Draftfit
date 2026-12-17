@@ -76,6 +76,7 @@ class _CallFields(TypedDict, total=False):
     chat_template_kwargs: dict[str, JsonValue]
     model: str
     original_input_ids: list[int]
+    native_completion: dict[str, JsonValue]
     input_ids: list[int]
     parent_session_id: str
     session_file_ref: str
@@ -213,6 +214,7 @@ def make_call(
         "chat_template_kwargs",
         "template_kwargs",
         "original_input_ids",
+        "native_completion",
         "input_ids",
         "model",
     ):

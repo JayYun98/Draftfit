@@ -15,6 +15,7 @@ def target_tokenizer():
 
 
 class RecipeName(str, Enum):
+    NATIVE = "qwen3-4b-dspark-native"
     HEADS = "qwen3-4b-dspark-heads"
     SMOKE = "qwen3-4b-dspark-smoke"
     TINY = "tiny-cpu"
@@ -30,6 +31,18 @@ class _Recipe:
 
 
 _RECIPES = {
+    RecipeName.NATIVE: _Recipe(
+        "Adapt heads on verified Qwen3-4B token pairs, including short turns. "
+        "Up to {max_steps} updates and {max_eval_steps} validation windows at {max_length} tokens.",
+        False,
+        dict(
+            max_length=4096,
+            max_steps=16,
+            max_eval_steps=4,
+            num_anchors=16,
+            trainable="heads",
+        ),
+    ),
     RecipeName.HEADS: _Recipe(
         "Adapt the Markov and confidence heads. Up to {max_steps} updates and "
         "{max_eval_steps} validation windows at {max_length} tokens.",
