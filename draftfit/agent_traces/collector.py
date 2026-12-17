@@ -1,72 +1,15 @@
 """Receive local OTLP/HTTP JSON traces and logs or sync Langfuse generation observations."""
 
 import argparse
-import base64
-import hashlib
 import hmac
 import json
-import os
-import stat
-import tempfile
-from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .langfuse import sync
 from .otlp import OTLP_PATHS, records
-
-MAX_BATCH = 8 * 1024 * 1024
-MAX_PAGE = 32 * 1024 * 1024
-
-
-def private_dir(path):
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = path.lstat()
-    if (
-        not stat.S_ISDIR(info.st_mode)
-        or info.st_uid != os.getuid()
-        or info.st_mode & 0o077
-    ):
-        raise ValueError("output must be an owned, private directory (chmod 700)")
-    return path
-
-
-def atomic_write(path, data):
-    with tempfile.NamedTemporaryFile(
-        dir=path.parent, prefix=".pending-", delete=False
-    ) as tmp:
-        try:
-            tmp.write(data)
-            tmp.flush()
-            os.fsync(tmp.fileno())
-            tmp.close()
-            os.replace(tmp.name, path)
-            fd = os.open(path.parent, os.O_RDONLY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
-
-
-def encode(value):
-    return json.dumps(
-        value, sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode()
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def required_env(name):
-    value = os.environ.get(name)
-    if not value:
-        raise ValueError(f"set {name}")
-    return value
+from .spool import MAX_BATCH, atomic_write, digest, encode, private_dir, required_env
 
 
 def validate_batch(value, path="/v1/traces"):
@@ -132,166 +75,11 @@ def receiver(directory, token, port):
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def timestamp(value):
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError("timestamps must include a timezone")
-    return dt.astimezone(timezone.utc)
-
-
 def refresh_sources(sources):
     """Pull managed sources before snapshotting. File and push sources are already local."""
     for source in sources:
         if source.get("managed") and source["kind"] == "langfuse":
             sync(Path(source["path"]), None)
-
-
-def sync(directory, since):
-    """Upsert generations into this spool and advance its completed time window."""
-    directory = private_dir(Path(directory))
-    base = required_env("LANGFUSE_BASE_URL").rstrip("/")
-    url = urlsplit(base)
-    if (
-        not url.hostname
-        or url.username is not None
-        or url.query
-        or url.fragment
-        or not (
-            url.scheme == "https"
-            or (
-                url.scheme == "http"
-                and url.hostname in {"localhost", "127.0.0.1", "::1"}
-            )
-        )
-    ):
-        raise ValueError("use a Langfuse HTTPS URL or a loopback HTTP URL")
-    public = required_env("LANGFUSE_PUBLIC_KEY")
-    secret = required_env("LANGFUSE_SECRET_KEY")
-    authorization = "Basic " + base64.b64encode(f"{public}:{secret}".encode()).decode()
-    source = digest(encode([base, public]))
-    checkpoint = directory / (".checkpoint-" + source)
-    opener = build_opener(NoRedirect)
-    lock_path = directory / (".lock-" + source)
-    with os.fdopen(
-        os.open(lock_path, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "w"
-    ) as lock:
-        import fcntl
-
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        end = datetime.now(timezone.utc)
-        previous = timestamp(checkpoint.read_text()) if checkpoint.exists() else None
-        if since:
-            start = timestamp(since)
-        elif previous:
-            start = previous - timedelta(minutes=10)
-        else:
-            start = end - timedelta(days=1)
-        if start >= end or (previous and previous > end):
-            raise ValueError("sync start or checkpoint is in the future")
-        params = dict(
-            type="GENERATION",
-            fields="core,basic,io,model,usage,metadata",
-            limit=50,
-            fromStartTime=start.isoformat(),
-            toStartTime=end.isoformat(),
-        )
-
-        def fetch(path, query=None):
-            target = base + "/api/public/" + path
-            if query:
-                target += "?" + urlencode(query)
-            request = Request(
-                target,
-                headers={"Authorization": authorization, "Accept": "application/json"},
-            )
-            with opener.open(request, timeout=30) as response:
-                body = response.read(MAX_PAGE + 1)
-            if len(body) > MAX_PAGE:
-                raise ValueError("Langfuse page exceeds size limit")
-            return json.loads(body)
-
-        path = "v2/observations"
-        seen = set()
-        count = 0
-        while True:
-            try:
-                page = fetch(path, params)
-            except HTTPError as exc:
-                if exc.code != 404 or path != "v2/observations" or seen:
-                    raise
-                exc.close()
-                path = "observations"
-                del params["fields"]
-                params["page"] = 1
-                continue
-            if (
-                not isinstance(page, dict)
-                or not isinstance(page.get("data"), list)
-                or not isinstance(page.get("meta"), dict)
-            ):
-                raise ValueError("invalid Langfuse page")
-            sessions = {}
-            for row in page["data"]:
-                if not isinstance(row, dict) or not all(
-                    isinstance(row.get(k), str) and row[k] for k in ("id", "traceId")
-                ):
-                    raise ValueError("missing observation identity")
-                if row.get("type") != "GENERATION":
-                    raise ValueError("expected a Langfuse generation")
-                if path == "observations":
-                    trace_id = row["traceId"]
-                    if trace_id not in sessions:
-                        if trace_id in {".", ".."}:
-                            raise ValueError("invalid Langfuse trace ID")
-                        trace = fetch("traces/" + quote(trace_id, safe=""))
-                        if (
-                            not isinstance(trace, dict)
-                            or trace.get("id") != trace_id
-                            or "sessionId" not in trace
-                        ):
-                            raise ValueError("invalid Langfuse parent trace")
-                        sessions[trace_id] = trace["sessionId"]
-                    row["sessionId"] = sessions[trace_id]
-                for field in ("input", "output"):
-                    if isinstance(row.get(field), str):
-                        try:
-                            parsed = json.loads(row[field])
-                        except ValueError:
-                            continue
-                        if isinstance(parsed, (dict, list)):
-                            row[field] = parsed
-                name = digest(encode([source, row["traceId"], row["id"]]))
-                atomic_write(
-                    directory / (name + ".json"), encode({"observations": [row]})
-                )
-                count += 1
-            if path == "observations":
-                meta = page["meta"]
-                total = meta.get("totalPages")
-                if (
-                    meta.get("page") != params["page"]
-                    or type(total) is not int
-                    or total < 0
-                ):
-                    raise ValueError("invalid Langfuse page number")
-                if params["page"] >= total:
-                    break
-                params["page"] += 1
-                continue
-            cursor = page["meta"].get("cursor")
-            if cursor is None:
-                break
-            if not isinstance(cursor, str) or not cursor or cursor in seen:
-                raise ValueError("invalid or repeated pagination cursor")
-            seen.add(cursor)
-            params["cursor"] = cursor
-        atomic_write(checkpoint, end.isoformat().encode())
-        return count
 
 
 def main(argv=None):

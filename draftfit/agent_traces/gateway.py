@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .capture import record_call
-from .collector import private_dir
 from .protocols import ROUTES, Stream, prefix_for, reply_for, require
+from .spool import private_dir
 
 LIMIT = 8 << 20
 

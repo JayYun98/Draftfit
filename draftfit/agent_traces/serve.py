@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .capture import record_call
-from .collector import MAX_BATCH, encode, private_dir
 from .protocols import CHAT, MESSAGES, RESPONSES, ROUTES
 from .replies import response_body
+from .spool import MAX_BATCH, encode, private_dir
 
 _DIRECT = {CHAT: "pi", MESSAGES: "claude", RESPONSES: "codex"}
 

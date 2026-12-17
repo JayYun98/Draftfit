@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from secrets import token_hex
 from time import time
 
-from .collector import encode
 from .protocols import CHAT, MESSAGES, RESPONSES
+from .spool import encode
 
 
 @dataclass(frozen=True)

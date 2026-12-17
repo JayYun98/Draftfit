@@ -5,9 +5,9 @@ import os
 import secrets
 import time
 
-from .collector import atomic_write, encode
 from .observations import capture_attribute, normalize_otlp
 from .protocols import require
+from .spool import atomic_write, encode
 
 QUOTA = 1 << 30
 

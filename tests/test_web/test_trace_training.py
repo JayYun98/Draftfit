@@ -100,7 +100,13 @@ def test_recipe_catalog_and_existing_schedule_payloads(tmp_path):
     with TestClient(create_app(tmp_path, tmp_path / "state")) as client:
         login(client)
         catalog = client.get(API).json()["recipes"]
-        assert len(catalog) == 4
+        assert {entry["name"] for entry in catalog} == {
+            "tiny-cpu",
+            "qwen3-4b-dspark",
+            "qwen3-4b-dspark-smoke",
+            "qwen3-4b-dspark-heads",
+            "qwen3-4b-dspark-native",
+        }
         for entry in catalog:
             body = {"recipe": entry["name"], "enabled": False, "interval_minutes": 7}
             with_base = {**body, "base_draft": "base"}
