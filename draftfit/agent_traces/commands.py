@@ -125,7 +125,21 @@ def _forward(args):
     )
 
 
+def _invocations(args):
+    from .invocations import export_invocations
+
+    print(encode(export_invocations(args.source, args.policy, args.output)))
+
+
 def _data_commands(actions):
+    native = actions.add_parser(
+        "invocations",
+        help="Export token-only JSONL using a pinned target and root splits",
+    )
+    native.add_argument("source", type=Path)
+    native.add_argument("--policy", required=True, type=Path)
+    native.add_argument("--output", required=True, type=Path)
+    native.set_defaults(run=_invocations)
     send = actions.add_parser(
         "forward", help="Send a private OTLP directory to a loopback collector"
     )
