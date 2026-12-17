@@ -7,7 +7,7 @@ type Recipe = { name: string; description: string; requires_base_draft: boolean 
 type Kind = keyof typeof sourceKinds;
 type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null };
 type Run = { id: string; status: string; started_at: number | null; finished_at: number | null;
-    error: string | null; call_count: number | null; output: unknown; checkpoint?: string; serve_command?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
+    error: string | null; call_count: number | null; output: unknown; checkpoint?: string; serve_command?: string; install_command?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
 type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; contributor?: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
 const root = "/trace-training";
 const time = (seconds: number | null) => seconds == null ? "—" : new Date(seconds * 1000).toLocaleString();
@@ -128,6 +128,12 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                             <pre aria-label="Start local draft">{run.serve_command}</pre>
                             <p>In a second terminal, replace <code>pi</code> with your installed client: <code>hermes</code>, <code>codex</code>, <code>claude</code> or <code>opencode</code>.</p>
                             <pre aria-label="Try the draft">{'draftfit trace ask pi "What is 12 + 7?"'}</pre>
+                            {run.install_command && <details><summary>Save shortcuts for this draft</summary>
+                                <p>Use an installed Draftfit environment. Choose a new folder and stop any server on port 8091 before starting this one.</p>
+                                <pre aria-label="Install shortcuts">{run.install_command + "\n./my-draft/serve"}</pre>
+                                <p>In a second terminal:</p>
+                                <pre>{'./my-draft/status\n./my-draft/ask-pi "What is 12 + 7?"'}</pre>
+                            </details>}
                         </>}
                         <p><a href={"/api/jobs/" + encodeURIComponent(run.id) + "/log"} target="_blank" rel="noreferrer">Open job log</a></p>
                         {(run.status === "queued" || run.status === "running") && <button className="button secondary" disabled={busy}

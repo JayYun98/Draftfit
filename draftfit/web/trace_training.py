@@ -39,6 +39,17 @@ def _run_result(batch):
         "sessions": {k: len(v) for k, v in training.get("split", {}).items()},
     }
     if source.get("checkpoint_sha256") and training.get("device") in {"mps", "cuda"}:
+        result["install_command"] = shlex.join(
+            [
+                "draftfit",
+                "trace",
+                "install",
+                "--batch",
+                str(batch),
+                "--output",
+                "./my-draft",
+            ]
+        )
         result["serve_command"] = shlex.join(
             [
                 "draftfit",
