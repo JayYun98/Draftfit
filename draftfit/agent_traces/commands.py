@@ -113,21 +113,30 @@ def _serve(args):
     serve(args)
 
 
-def main(argv=None):
-    from .clients import PROFILES, ask
+def _forward(args):
+    from .forward import forward
 
-    parser = argparse.ArgumentParser(prog="draftfit trace", description=__doc__)
-    actions = parser.add_subparsers(required=True)
-    agent = actions.add_parser(
-        "ask", help="Run an installed client once with a local text profile"
+    print(
+        encode(
+            forward(
+                args.directory.expanduser(), args.port, authenticated=args.authenticated
+            )
+        )
     )
-    agent.add_argument("client", choices=sorted(PROFILES))
-    agent.add_argument("prompt")
-    agent.add_argument(
-        "--capture-session", help="Opt into recording this conversation with this ID"
+
+
+def _data_commands(actions):
+    send = actions.add_parser(
+        "forward", help="Send a private OTLP directory to a loopback collector"
     )
-    agent.add_argument("--port", type=int, default=8091)
-    agent.set_defaults(run=ask)
+    send.add_argument("directory", type=Path)
+    send.add_argument("--port", type=int, required=True)
+    send.add_argument(
+        "--authenticated",
+        action="store_true",
+        help="Send DRAFTFIT_PRODUCER_TOKEN to an authenticated receiver",
+    )
+    send.set_defaults(run=_forward)
     inspect = actions.add_parser(
         "inspect", help="Count usable calls without printing trace bodies"
     )
@@ -166,6 +175,21 @@ def main(argv=None):
             default=[],
             help="Separate each contributor's session IDs",
         )
+
+
+def _serving_commands(actions):
+    from .clients import PROFILES, ask
+
+    agent = actions.add_parser(
+        "ask", help="Run an installed client once with a local text profile"
+    )
+    agent.add_argument("client", choices=sorted(PROFILES))
+    agent.add_argument("prompt")
+    agent.add_argument(
+        "--capture-session", help="Opt into recording this conversation with this ID"
+    )
+    agent.add_argument("--port", type=int, default=8091)
+    agent.set_defaults(run=ask)
     serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
     serve.set_defaults(run=_serve)
     serve.add_argument(
@@ -188,6 +212,13 @@ def main(argv=None):
         type=Path,
         help="Private spool root for explicitly enrolled sessions",
     )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="draftfit trace", description=__doc__)
+    actions = parser.add_subparsers(required=True)
+    _data_commands(actions)
+    _serving_commands(actions)
     args = parser.parse_args(argv)
     old = os.umask(0o077)
     try:

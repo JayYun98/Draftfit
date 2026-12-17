@@ -1,0 +1,27 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:${env:DRAFTFIT_OTLP_PORT}
+exporters:
+  otlp_http:
+    endpoint: http://127.0.0.1:${env:DRAFTFIT_RECEIVER_PORT}
+    headers:
+      Authorization: "Bearer ${env:DRAFTFIT_PRODUCER_TOKEN}"
+    compression: none
+    encoding: json
+    sending_queue:
+      enabled: false
+    retry_on_failure:
+      enabled: false
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http]

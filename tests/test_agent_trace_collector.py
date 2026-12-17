@@ -128,6 +128,21 @@ class CollectorTest(unittest.TestCase):
 
             source = {"kind": "otel", "path": str(path.parent)}
             self.assertEqual(snapshot([source], self.root)["call_count"], 1)
+            from unittest.mock import patch
+
+            from draftfit.agent_traces.forward import forward
+
+            port = urlsplit(endpoint).port
+            with self.assertRaisesRegex(ValueError, "401"):
+                forward(path.parent, port)
+            with patch.dict(os.environ, DRAFTFIT_PRODUCER_TOKEN="test-producer"):
+                result = forward(path.parent, port, authenticated=True)
+                self.assertEqual(result, {"batches": 2, "logs": 1, "spans": 1})
+                self.assertEqual(set(path.parent.glob("*.json")), {path, log_path})
+                link = path.parent / "a-link.json"
+                link.symlink_to(path)
+                with self.assertRaisesRegex(ValueError, "private"):
+                    forward(path.parent, port, authenticated=True)
         finally:
             proc.terminate()
             proc.wait(5)
