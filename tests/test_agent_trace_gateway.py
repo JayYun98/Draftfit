@@ -172,8 +172,8 @@ def servers(client, body, streaming, pause=False, status=200):
 
 
 class GatewayTests(unittest.TestCase):
-    def test_four_clients_over_http_and_sse(self):
-        for client in ("codex", "pi", "hermes", "claude"):
+    def test_clients_over_http_and_sse(self):
+        for client in ("codex", "pi", "hermes", "claude", "opencode"):
             for streaming in (False, True):
                 with self.subTest(client=client, streaming=streaming):
                     path, raw, body = fixture(client, streaming)

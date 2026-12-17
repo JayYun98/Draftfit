@@ -34,7 +34,7 @@ export function TraceGateways({ allowExecution, onChange }: { allowExecution: bo
         {error && <p role="alert" className="notice error">{error}</p>}
         <form onSubmit={e => { e.preventDefault(); void change("PUT"); }}>
             <div className="form-grid"><label>Client<select disabled={locked} value={form.client} onChange={e => setForm({...form, client:e.target.value})}>
-                {["Codex", "Claude", "Hermes", "Pi"].map(name => <option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>
+                {["Codex", "Claude", "Hermes", "OpenCode", "Pi"].map(name => <option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>
                 <label>Capture session ID<input required disabled={locked} maxLength={128} value={form.session_id}
                     onChange={e => setForm({...form, session_id:e.target.value})} /></label>
                 {(["upstream_port", "port"] as const).map(key => <label key={key}>{key === "port" ? "Listener port" : "Upstream port"}

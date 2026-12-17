@@ -1,23 +1,25 @@
 """Own the opt-in model capture listener for one workspace lifespan."""
 
 import threading
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from draftfit.agent_traces.gateway import ROUTES, create_gateway
+from draftfit.agent_traces.gateway import create_gateway
+from draftfit.agent_traces.protocols import ROUTES
 
 
 class Listener(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    client: Literal["claude", "codex", "hermes", "pi"]
+    client: str
     session_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
     upstream_port: int = Field(ge=1, le=65535)
     port: int = Field(default=4319, ge=1, le=65535)
 
     @model_validator(mode="after")
     def distinct_ports(self):
+        if self.client not in ROUTES:
+            raise ValueError("Unsupported capture client.")
         if self.port == self.upstream_port:
             raise ValueError("Listener and upstream ports must differ.")
         return self
