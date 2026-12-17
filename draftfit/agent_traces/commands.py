@@ -44,7 +44,7 @@ def _inspect(args):
             "native_pairs": sum("native_completion" in c for c in data.calls),
         }
         if args.verify_native:
-            validate_snapshot(data.calls, target_tokenizer())
+            report["native_replay"] = validate_snapshot(data.calls, target_tokenizer())
             report["verified_pairs"] = report["call_count"]
         if report["session_count"] >= 2:
             split = ReplayDataset(data.calls).split

@@ -7,6 +7,7 @@ from inspect import signature
 from itertools import takewhile
 
 from .native import verified_completion
+from .recipes import NATIVE_LIMIT
 
 
 @dataclass(frozen=True)
@@ -150,14 +151,31 @@ def tokenize_call(call, tokenizer, max_length):
     return Replay(ids, len(prompt))
 
 
-def validate_snapshot(calls, tokenizer):
-    """Reject damaged or mixed calls before allocating the target model."""
+def validate_snapshot(calls, tokenizer, limit=NATIVE_LIMIT):
+    """Measure exact calls and reject partial replays before allocating the teacher."""
+    longest = prompt_tokens = completion_tokens = 0
     for index, call in enumerate(calls, 1):
         if "native_completion" not in call:
             raise ValueError(
                 f"Call {index} lacks native tokens. Use a dedicated capture folder or a text recipe."
             )
         try:
-            verified_completion(call, prompt_ids(call, tokenizer), tokenizer)
+            prompt = prompt_ids(call, tokenizer)
+            completion = verified_completion(call, prompt, tokenizer)
         except (TypeError, ValueError, KeyError) as exc:
             raise ValueError(f"Native token check failed at call {index}.") from exc
+        length = len(prompt) + len(completion)
+        if length > limit:
+            raise ValueError(
+                f"Call {index} needs {length} tokens; native replay allows {limit}. "
+                "Select shorter calls or use a windowed recipe."
+            )
+        longest = max(longest, length)
+        prompt_tokens += len(prompt)
+        completion_tokens += len(completion)
+    return dict(
+        max_length=limit,
+        longest_call=longest,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+    )

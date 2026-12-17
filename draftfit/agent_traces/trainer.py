@@ -335,6 +335,8 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
     limit = min(settings.get("max_length", 4096), draft.config.max_position_embeddings)
     if limit < 4:
         raise ValueError("max_length must allow at least four tokens")
+    if profile != "tiny-cpu" and settings.get("max_length", limit) > limit:
+        raise ValueError("The replay budget exceeds the draft context length.")
     caps = {
         "train": settings.get("max_steps"),
         "eval": settings.get("max_eval_steps", settings.get("max_steps")),

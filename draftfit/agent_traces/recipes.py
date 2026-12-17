@@ -6,6 +6,7 @@ from pathlib import Path
 
 TARGET = "Qwen/Qwen3-4B"
 REVISION = "1cfa9a7208912126459214e8b04321603b3df60c"
+NATIVE_LIMIT = 4096
 
 
 def target_tokenizer():
@@ -36,7 +37,7 @@ _RECIPES = {
         "Up to {max_steps} updates and {max_eval_steps} validation windows at {max_length} tokens.",
         False,
         dict(
-            max_length=4096,
+            max_length=NATIVE_LIMIT,
             max_steps=16,
             max_eval_steps=4,
             num_anchors=16,

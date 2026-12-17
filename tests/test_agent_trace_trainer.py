@@ -51,7 +51,18 @@ class TraceTrainingTest(unittest.TestCase):
             original_input_ids=prompt,
             native_completion=completion_evidence(tokenizer, tokens),
         )
-        validate_snapshot([call], tokenizer)
+        length = len(prompt) + len(tokens)
+        self.assertEqual(
+            validate_snapshot([call], tokenizer, length),
+            dict(
+                max_length=length,
+                longest_call=length,
+                prompt_tokens=len(prompt),
+                completion_tokens=len(tokens),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "Call 1 needs"):
+            validate_snapshot([call], tokenizer, length - 1)
         actual = tokenize_call(call, tokenizer, 4096)
         self.assertEqual(actual.ids, prompt + tokens)
         self.assertEqual(actual.loss_mask, [0] * len(prompt) + [1] * len(tokens))

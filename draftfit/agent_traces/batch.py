@@ -92,11 +92,13 @@ def run(manifest):
         folder,
         text_tokenizer=target_tokenizer() if resolved.select_long_text else None,
     )
+    summary = dataset.summary.copy()
     if recipe == RecipeName.NATIVE:
         from .tokenization import validate_snapshot
 
-        validate_snapshot(dataset.calls, target_tokenizer())
-    summary = dataset.summary.copy()
+        summary["native_replay"] = validate_snapshot(
+            dataset.calls, target_tokenizer(), resolved.training_settings["max_length"]
+        )
     summary["fingerprint"], training_recipe = _fingerprint(
         folder, dataset, recipe, resolved.training_settings
     )
