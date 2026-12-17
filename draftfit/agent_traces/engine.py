@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from secrets import token_hex
 from time import perf_counter
 
-from .artifacts import load_draft, load_target, serving_artifact
+from .artifacts import load_draft, load_target
 from .decoder import configure_reference, decode, verifier_mode
 from .functions import definitions, proposal
 from .invocation import messages_for
 from .native import completion_evidence
 from .protocols import prefix_for
+from .receipts import serving_artifact
 from .recipes import TARGET
 from .replies import Answer
 from .storage import encode

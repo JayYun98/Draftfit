@@ -16,12 +16,7 @@ from .invocation import (
 from .otlp import records as otlp_records
 
 
-def _observed(source, line, session, trace, ident, request, reply, meta):
-    if request is None or reply is None:
-        skip(line, "generation is missing captured input or output")
-        return
-    if isinstance(request, str) and request.lstrip().startswith(("[", "{")):
-        request = json.loads(request)
+def _single_response(reply, line):
     if isinstance(reply, str) and reply.lstrip().startswith(("[", "{")):
         try:
             decoded = json.loads(reply)
@@ -33,17 +28,6 @@ def _observed(source, line, session, trace, ident, request, reply, meta):
             and ("role" in decoded or "choices" in decoded)
         ):
             reply = decoded
-    system = None
-    if isinstance(request, dict):
-        meta = {**meta, **request}
-        system = request.get("system") or request.get("systemPrompt")
-        request = request.get("messages")
-    if not isinstance(request, list):
-        skip(line, "generation has no structured message prefix")
-        return
-    first_message = request[0] if request else {}
-    if system:
-        request = [{"role": "system", "content": system}, *request]
     if isinstance(reply, dict) and "choices" in reply:
         choices = reply["choices"]
         if len(choices) != 1:
@@ -73,7 +57,29 @@ def _observed(source, line, session, trace, ident, request, reply, meta):
     if len(responses) != 1:
         skip(line, "generation has no single assistant response")
         return
-    response = responses[0]
+    return responses[0]
+
+
+def _observed(source, line, session, trace, ident, request, reply, meta):
+    if request is None or reply is None:
+        skip(line, "generation is missing captured input or output")
+        return
+    if isinstance(request, str) and request.lstrip().startswith(("[", "{")):
+        request = json.loads(request)
+    system = None
+    if isinstance(request, dict):
+        meta = {**meta, **request}
+        system = request.get("system") or request.get("systemPrompt")
+        request = request.get("messages")
+    if not isinstance(request, list):
+        skip(line, "generation has no structured message prefix")
+        return
+    first_message = request[0] if request else {}
+    if system:
+        request = [{"role": "system", "content": system}, *request]
+    response = _single_response(reply, line)
+    if response is None:
+        return
     prefix = [msg for m in request for msg in messages_for(m)]
     if any(
         tool.get("type", "function") == "function"

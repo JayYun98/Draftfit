@@ -229,8 +229,16 @@ def _serving_commands(actions):
 
 
 def main(argv=None):
+    if argv and argv[0] == "evaluate":
+        from .evaluation import main as evaluate
+
+        return evaluate(argv[1:])
     parser = argparse.ArgumentParser(prog="draftfit trace", description=__doc__)
     actions = parser.add_subparsers(required=True)
+    actions.add_parser(
+        "evaluate",
+        help="Check held-out greedy tokens and decode rates on all three arms",
+    )
     _data_commands(actions)
     _serving_commands(actions)
     args = parser.parse_args(argv)

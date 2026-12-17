@@ -12,6 +12,7 @@ import transformers
 
 from draftfit.agent_traces import artifacts, decoder
 from draftfit.agent_traces import evaluation as ev
+from draftfit.agent_traces.receipts import comparison
 
 KEY = "birch-7241"
 CATALOG = {KEY: "K9F-318"}
@@ -80,8 +81,7 @@ def main():
     args = parser.parse_args()
     if args.tokens < 2 or args.trials < 1:
         parser.error("need at least two tokens and one trial")
-    snapshot = (args.batch / "calls.jsonl").read_bytes()
-    receipt = json.loads((args.batch / "result.json").read_text())
+    snapshot, receipt = comparison(args.batch)
     ev.held_out(snapshot, receipt)
     key, value = lookup_fixture(args.fixture_seed)
     if any(s.lower().encode() in snapshot.lower() for s in (key, value)):

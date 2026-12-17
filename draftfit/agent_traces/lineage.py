@@ -40,8 +40,7 @@ def resolve_pi_file(files, ref):
     return next(iter(candidates))
 
 
-def split_call_sessions(calls, previous, session_split, *, eligible_sessions=None):
-    """Partition a reiterable call snapshot with the trainer's stable split policy."""
+def _parents(calls):
     active, parents, files, refs = set(), {}, {}, {}
     for call in calls:
         session = call["session_id"]
@@ -60,6 +59,10 @@ def split_call_sessions(calls, previous, session_split, *, eligible_sessions=Non
             if parents.setdefault(session, parent) != parent:
                 raise ValueError("conflicting session parents")
 
+    return active, parents
+
+
+def _root_index(parents):
     roots = {}
     for session in parents:
         path = set()
@@ -78,22 +81,32 @@ def split_call_sessions(calls, previous, session_split, *, eligible_sessions=Non
         roots[session] = root
         return root
 
+    return roots, root_of
+
+
+def _connect_copies(calls, roots, root_of):
+    entries = {}
+    for call in calls:
+        if call.get("source") != "pi":
+            continue
+        copied = [call[k] for k in ("call_id", "messages", "response")]
+        copied.append(call.get("provenance", {}).get("contributor"))
+        key = hashlib.sha256(json.dumps(copied, sort_keys=True).encode()).digest()
+        session = call["session_id"]
+        left = root_of(entries.setdefault(key, session))
+        right = root_of(session)
+        if left != right:
+            roots[max(left, right)] = min(left, right)
+
+
+def split_call_sessions(calls, previous, session_split, *, eligible_sessions=None):
+    """Partition a reiterable call snapshot with the trainer's stable split policy."""
+    active, parents = _parents(calls)
+    roots, root_of = _root_index(parents)
     # A missing intermediate header can hide a link even when both ends of
     # the fork are selected. Match copied entries without retaining their text.
     if set(parents.values()) - active:
-        entries = {}
-        for call in calls:
-            if call.get("source") != "pi":
-                continue
-            copied = [call[k] for k in ("call_id", "messages", "response")]
-            copied.append(call.get("provenance", {}).get("contributor"))
-            key = hashlib.sha256(json.dumps(copied, sort_keys=True).encode()).digest()
-            session = call["session_id"]
-            left = root_of(entries.setdefault(key, session))
-            right = root_of(session)
-            if left != right:
-                roots[max(left, right)] = min(left, right)
-
+        _connect_copies(calls, roots, root_of)
     prior = {
         role: {root_of(s) for s in sessions}
         for role, sessions in (previous or {}).items()

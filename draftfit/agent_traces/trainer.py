@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -304,6 +305,18 @@ def _export(draft, dtype, staged):
             raise ValueError("exported DSpark weight differs after reload")
 
 
+def _check_space(folder, draft):
+    # Two independent HF exports, plus room for indexes, receipts, and filesystem overhead.
+    weights = sum(t.numel() * t.element_size() for t in draft.state_dict().values())
+    required = 2 * weights + (128 << 20)
+    free = shutil.disk_usage(folder).free
+    if free < required:
+        raise ValueError(
+            f"Not enough disk space for baseline and checkpoint: need about {required/(1<<30):.2f} GiB; "
+            f"{free/(1<<30):.2f} GiB available. Choose another output directory."
+        )
+
+
 def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
     """Return checkpoint path, metrics, replay fidelity counts and session split.
 
@@ -327,6 +340,8 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         "eval": settings.get("max_eval_steps", settings.get("max_steps")),
     }
     output.parent.mkdir(parents=True, exist_ok=True)
+    if profile != "tiny-cpu":
+        _check_space(output.parent, draft)
     with TemporaryDirectory(dir=output.parent) as staging:
         staged = Path(staging) / "training"
         draft.save_pretrained(staged / "baseline")

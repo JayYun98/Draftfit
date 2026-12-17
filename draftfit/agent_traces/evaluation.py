@@ -13,6 +13,8 @@ from pathlib import Path
 import torch
 import transformers
 
+from draftfit.agent_traces.receipts import comparison
+
 from . import artifacts, decoder, tokenization
 from .artifacts import load_arms, model_digest
 from .decoder import configure_reference, decode, verifier_mode
@@ -32,6 +34,19 @@ def held_out(snapshot, receipt):
     calls = [json.loads(line) for line in snapshot.splitlines()]
     training = receipt["training"]
     split = training["split"]
+    test = _selected_sessions(split, calls)
+    if "snapshot_sha256" not in receipt:
+        _verify_legacy(calls, receipt)
+    seen = set()
+    for call in calls:
+        key = tuple(call[k] for k in ("session_id", "trace_id", "call_id"))
+        if key in seen:
+            raise ValueError("duplicate call")
+        seen.add(key)
+    return [c for c in calls if c["session_id"] in test]
+
+
+def _selected_sessions(split, calls):
     partitions = [set(split.get(name, [])) for name in ("train", "eval", "test")]
     assigned = set.union(*partitions)
     if (
@@ -44,20 +59,15 @@ def held_out(snapshot, receipt):
         raise ValueError("invalid session partition")
     if "test" in split and not partitions[2]:
         raise ValueError("An independent test partition requires more sessions.")
-    test = partitions[2] if "test" in split else partitions[1]
-    if "snapshot_sha256" not in receipt:
-        fingerprint = hashlib.sha256(encode("tiny-cpu").encode())
-        for call in calls:
-            fingerprint.update(b"\n" + encode(call).encode())
-        if fingerprint.hexdigest() != receipt["fingerprint"]:
-            raise ValueError("calls disagree with the legacy tiny batch fingerprint")
-    seen = set()
+    return partitions[2] if "test" in split else partitions[1]
+
+
+def _verify_legacy(calls, receipt):
+    fingerprint = hashlib.sha256(encode("tiny-cpu").encode())
     for call in calls:
-        key = tuple(call[k] for k in ("session_id", "trace_id", "call_id"))
-        if key in seen:
-            raise ValueError("duplicate call")
-        seen.add(key)
-    return [c for c in calls if c["session_id"] in test]
+        fingerprint.update(b"\n" + encode(call).encode())
+    if fingerprint.hexdigest() != receipt["fingerprint"]:
+        raise ValueError("calls disagree with the legacy tiny batch fingerprint")
 
 
 def _measure(args, cases, target, models, emit):
@@ -144,7 +154,6 @@ def _cases(args, selected, target, tokenizer, models):
 
 def _provenance(
     args,
-    training,
     receipt,
     runtime,
     target,
@@ -154,6 +163,7 @@ def _provenance(
     cases,
     snapshot,
 ):
+    training = receipt["training"]
     return dict(
         kind="provenance",
         mode="session_replay",
@@ -194,7 +204,7 @@ def _provenance(
     )
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--batch",
@@ -211,15 +221,14 @@ def main():
     )
     parser.add_argument("--tokens", type=int, default=32)
     parser.add_argument("--trials", type=int, default=5)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (
         args.tokens < 2
         or args.trials < 1
         or (args.prompt_window is not None and args.prompt_window < 1)
     ):
         parser.error("need >=2 tokens, positive trial count and positive window")
-    snapshot = (args.batch / "calls.jsonl").read_bytes()
-    receipt = json.loads((args.batch / "result.json").read_text())
+    snapshot, receipt = comparison(args.batch)
     selected = held_out(snapshot, receipt)
     training = receipt["training"]
     runtime = configure_reference(args.device)
@@ -235,7 +244,6 @@ def main():
         emit(
             _provenance(
                 args,
-                training,
                 receipt,
                 runtime,
                 target,

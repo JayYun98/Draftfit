@@ -11,33 +11,18 @@ from pathlib import Path
 
 from .collector import refresh_sources
 from .dataset import prepare_snapshot
+from .receipts import original
 from .recipes import RecipeName, resolve_recipe, target_tokenizer
 from .storage import checkpoint_digest, encode, save
 
 
-def run(manifest):
-    folder = manifest.parent
-    config = json.loads(manifest.read_text())
-    recipe = config["recipe"]
-    resolved = resolve_recipe(recipe, config.get("base_draft"))
-    sources = config["sources"]
-    refresh_sources(sources)
-    dataset = prepare_snapshot(
-        sources,
-        folder,
-        text_tokenizer=target_tokenizer() if resolved.select_long_text else None,
-    )
-    summary = dataset.summary.copy()
-    if recipe == RecipeName.NATIVE:
-        from .tokenization import validate_snapshot
-
-        validate_snapshot(dataset.calls, target_tokenizer())
+def _fingerprint(folder, dataset, recipe, settings):
+    summary = dataset.summary
     digest = hashlib.sha256()
     if dataset.lineage is not None:
         print("Trace selection: " + encode(summary["selection"]), flush=True)
         digest.update(dataset.imported_digest.encode())
     digest.update(encode(recipe).encode())
-    settings = resolved.training_settings
     if settings is not None:
         base = Path(settings["base_draft"])
         digest.update(encode(settings).encode())
@@ -64,53 +49,75 @@ def run(manifest):
         "invocation.py",
     ):
         digest.update(Path(__file__).with_name(module).read_bytes())
-    fingerprint = digest.hexdigest()
-    summary["fingerprint"] = fingerprint
-    previous_split = None
-    previous = config.get("previous")
-    if previous:
-        receipt = json.loads(Path(previous).read_text())
-        split_file = Path(receipt["output"]) / "session-split.json"
-        if split_file.is_file():
-            previous_split = json.loads(split_file.read_text())
-        else:
-            original = (
-                receipt
-                if receipt.get("training")
-                else json.loads(
-                    (Path(receipt["output"]).parent / "result.json").read_text()
-                )
-            )
-            previous_split = original["training"]["split"]
-        if (
-            receipt["fingerprint"] == fingerprint
-            and receipt.get("checkpoint_sha256")
-            and checkpoint_digest(Path(receipt["output"]) / "checkpoint")
-            == receipt["checkpoint_sha256"]
-        ):
-            save(
-                folder / "result.json",
-                {
-                    **summary,
-                    "unchanged": True,
-                    "output": receipt["output"],
-                    "checkpoint_sha256": receipt["checkpoint_sha256"],
-                },
-            )
-            dataset.discard_duplicate()
-            return
-    output = folder / "training"
+    return digest.hexdigest(), recipe
+
+
+def _previous(previous):
+    if not previous:
+        return None, None
+    receipt = original(Path(previous).parent)
+    split_path = Path(receipt["output"]) / "session-split.json"
+    if split_path.is_file():
+        return receipt, json.loads(split_path.read_text())
+    return receipt, receipt["training"]["split"]
+
+
+def _reuse(previous, summary):
+    if not previous or previous["fingerprint"] != summary["fingerprint"]:
+        return None
+    output = Path(previous["output"])
+    expected = previous.get("checkpoint_sha256")
+    if not expected or checkpoint_digest(output / "checkpoint") != expected:
+        return None
+    return {
+        **summary,
+        "unchanged": True,
+        "output": str(output),
+        "checkpoint_sha256": expected,
+        "baseline_sha256": previous.get("baseline_sha256"),
+    }
+
+
+def run(manifest):
     from .replay_dataset import ReplayDataset
-    from .trainer import train_dataset
+
+    folder = manifest.parent
+    config = json.loads(manifest.read_text())
+    recipe = config["recipe"]
+    resolved = resolve_recipe(recipe, config.get("base_draft"))
+    sources = config["sources"]
+    refresh_sources(sources)
+    dataset = prepare_snapshot(
+        sources,
+        folder,
+        text_tokenizer=target_tokenizer() if resolved.select_long_text else None,
+    )
+    if recipe == RecipeName.NATIVE:
+        from .tokenization import validate_snapshot
+
+        validate_snapshot(dataset.calls, target_tokenizer())
+    summary = dataset.summary.copy()
+    summary["fingerprint"], training_recipe = _fingerprint(
+        folder, dataset, recipe, resolved.training_settings
+    )
+    previous, split = _previous(config.get("previous"))
+    if reused := _reuse(previous, summary):
+        save(folder / "result.json", reused)
+        dataset.discard_duplicate()
+        return
 
     replay = ReplayDataset(
-        dataset.calls, previous_split=previous_split, lineage_calls=dataset.lineage
+        dataset.calls, previous_split=split, lineage_calls=dataset.lineage
     )
-    result = train_dataset(replay, recipe, output)
-    summary["baseline_sha256"] = checkpoint_digest(output / "baseline")
-    summary["checkpoint_sha256"] = checkpoint_digest(output / "checkpoint")
-    if not summary["checkpoint_sha256"]:
-        raise ValueError("The trainer did not write a reloadable checkpoint.")
+    from .trainer import train_dataset
+
+    output = folder / "training"
+    result = train_dataset(replay, training_recipe, output)
+    for name in ("baseline", "checkpoint"):
+        checksum = checkpoint_digest(output / name)
+        if not checksum:
+            raise ValueError(f"The trainer did not write a reloadable {name}.")
+        summary[name + "_sha256"] = checksum
     save(folder / "result.json", {**summary, "output": str(output), "training": result})
 
 

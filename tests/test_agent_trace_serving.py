@@ -89,6 +89,22 @@ class ServerTests(unittest.TestCase):
             again = cli(*train, "--previous", fresh, "--output", reused)
             self.assertTrue(again["unchanged"])
             self.assertEqual(original["checkpoint_sha256"], again["checkpoint_sha256"])
+            evaluation = cli(
+                "evaluate",
+                "--batch",
+                reused,
+                "--tokens",
+                "5",
+                "--trials",
+                "1",
+                "--output",
+                folder / "evaluation.jsonl",
+            )
+            self.assertEqual(
+                set(evaluation["arms"]), {"baseline", "adapted", "target_only"}
+            )
+            for arm in evaluation["arms"].values():
+                self.assertEqual(arm["parity"], arm["requests"])
             prompt = {**QUESTION, "max_tokens": 6}
             output = []
             for arm in ("target", "baseline", "adapted"):
