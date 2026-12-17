@@ -17,7 +17,7 @@ from draftfit.agent_traces.otlp import OTLP_PATHS
 
 def install_ingress(app, store):
     async def receive(request: Request):
-        if not authorized(
+        if len(request.headers.getlist("authorization")) != 1 or not authorized(
             request.headers.get("authorization", ""),
             os.getenv("DRAFTFIT_PRODUCER_TOKEN"),
         ):

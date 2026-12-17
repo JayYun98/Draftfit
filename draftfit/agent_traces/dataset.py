@@ -31,6 +31,15 @@ def files(kind, path):
 
 def source_files(source):
     path = Path(source["path"])
+    if source["kind"] == "otel":
+        from .team import INBOX
+
+        if path.name == INBOX or (path / INBOX).is_dir():
+            raise ValueError("Use --team or register individual member folders.")
+        if path.parent.name == INBOX and source.get("contributor") != path.name:
+            raise ValueError(
+                "Match the registered team folder with its contributor ID."
+            )
     if not source.get("project_cwd"):
         yield from files(source["kind"], path)
         return

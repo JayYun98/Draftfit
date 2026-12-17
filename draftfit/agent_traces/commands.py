@@ -14,6 +14,12 @@ from .storage import encode, save
 
 
 def _sources(args):
+    from .team import team_sources
+
+    if args.team:
+        if args.member or args.source:
+            raise ValueError("Use --team alone or select individual sources.")
+        return team_sources(args.team)
     items = [(None, *item) for item in args.source] + args.member
     if not items:
         raise ValueError("Specify --source KIND PATH or --member ID KIND PATH.")
@@ -173,6 +179,11 @@ def _data_commands(actions):
     )
     train.set_defaults(run=_train)
     for command in (inspect, train):
+        command.add_argument(
+            "--team",
+            type=Path,
+            help="Read all member folders in one team receiver output",
+        )
         command.add_argument(
             "--source",
             metavar=("KIND", "PATH"),

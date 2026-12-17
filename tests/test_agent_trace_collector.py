@@ -51,6 +51,98 @@ class CollectorTest(unittest.TestCase):
         self.root = Path(temp.name)
         self.env = dict(os.environ, DRAFTFIT_PRODUCER_TOKEN="test-producer")
 
+    def test_ambiguous_team_ownership_fails_without_printing_credentials(self):
+        from draftfit.agent_traces.team import team_destination
+
+        token = "canary-" + "1" * 32
+        for spec in (
+            json.dumps({"east": token, "west": token}),
+            json.dumps({"../path": token}),
+            '{"east":"%s","east":"%s"}' % (token, token + "2"),
+            "[]",
+            "{}",
+            '{"east":"weak"}',
+        ):
+            with self.assertRaises(ValueError) as error:
+                team_destination(self.root, spec)
+            self.assertNotIn(token, str(error.exception))
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_authenticated_team_route_and_snapshot(self):
+        from draftfit.agent_traces.dataset import snapshot
+        from draftfit.agent_traces.team import team_sources
+
+        members = {"east": "e" * 32, "west": "w" * 32}
+        env = dict(self.env, DRAFTFIT_TEAM_TOKENS=json.dumps(members))
+        span = {
+            "traceId": "1" * 32,
+            "spanId": "2" * 16,
+            "attributes": [
+                {"key": key, "value": {"stringValue": value}}
+                for key, value in [
+                    ("gen_ai.input.messages", json.dumps(PROMPT)),
+                    ("gen_ai.output.messages", json.dumps([REPLY])),
+                    ("draftfit.contributor", "west"),
+                    ("gen_ai.conversation.id", "shared"),
+                ]
+            ],
+        }
+        payload = json.dumps(
+            {"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]}
+        ).encode()
+        with subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                MODULE,
+                "serve",
+                "--team",
+                "--port",
+                "0",
+                "--output",
+                str(self.root),
+            ],
+            env=env,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as proc:
+            try:
+                endpoint = proc.stdout.readline().strip().split()[-1]
+                for name in ("unregistered", "east", "east", "west"):
+                    token = members.get(name, self.env["DRAFTFIT_PRODUCER_TOKEN"])
+                    request = Request(
+                        endpoint,
+                        data=payload,
+                        headers={
+                            "Authorization": "Bearer " + token,
+                            "Content-Type": "application/json",
+                        },
+                    )
+                    if name not in members:
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(request, timeout=5)
+                        self.assertEqual(error.exception.code, 401)
+                        continue
+                    with urlopen(request, timeout=5) as res:
+                        self.assertEqual(res.status, 200)
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+        sources = team_sources(self.root)
+        self.assertEqual([s["contributor"] for s in sources], ["east", "west"])
+        with self.assertRaisesRegex(ValueError, "--team"):
+            snapshot([dict(path=str(self.root), kind="otel")], self.root)
+        self.assertEqual(snapshot(sources, self.root)["session_count"], 2)
+        rows = [
+            json.loads(row)
+            for row in (self.root / "calls.jsonl").read_text().splitlines()
+        ]
+        self.assertEqual(
+            [c["session_id"] for c in rows],
+            ["df-member:east:shared", "df-member:west:shared"],
+        )
+        self.assertNotIn(members["east"], (self.root / "calls.jsonl").read_text())
+
     def test_otlp_exchange(self):
         from draftfit.agent_traces.sources import read_calls
 
