@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 IMPLEMENTATIONS = {
+    "solospec_greedy": "cpu_shared_model_greedy",
     "dreal_train": "cpu_on_policy_training",
     "draft_calibration": "cpu_matched_prefix_sampling",
     "dice_ranking": "cpu_position_draw_reference",
@@ -83,9 +84,13 @@ def run(config, recipe_path=None):
         raise FileExistsError(f"output already exists: {destination}")
     checkpoint = None
     if config.method == "dreal_train":
-        from .papers.dreal.training import file_digest, train
+        from .papers.dreal.training import train
 
         result, checkpoint = train(config)
+    elif config.method == "solospec_greedy":
+        from .papers.solospec.method import experiment
+
+        result, checkpoint = experiment(config)
     elif config.method in {"ngramrl", "specmem"}:
         from .memory_runner import run_memory
 
@@ -151,7 +156,11 @@ def run(config, recipe_path=None):
         if checkpoint is not None:
             import torch
 
-            path = scratch / "training.pt"
+            from .papers.dreal.training import file_digest
+
+            path = scratch / (
+                "adapter.pt" if config.method == "solospec_greedy" else "training.pt"
+            )
             torch.save(checkpoint, path)
             with path.open("rb") as stream:
                 result["checkpoint_sha256"] = file_digest(stream)

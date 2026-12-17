@@ -1,0 +1,14 @@
+method: solospec_greedy
+model_path: ./models/Qwen3-0.6B
+steps: 100
+train_prompts:
+  - "Two plus two equals"
+  - "def subtract(x, y): return"
+  - "The capital of France is"
+  - "Continue the list: 1, 2, 3,"
+eval_prompts:
+  - "Count backwards from seven: 7,"
+  - "def square(x):\n    return"
+  - "The two colors of a chessboard are"
+  - "The next weekday after Tuesday is"
+output_dir: outputs/research-solospec
