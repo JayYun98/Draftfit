@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 import transformers
 
+from draftfit.agent_traces import artifacts, decoder
 from draftfit.agent_traces import evaluation as ev
 
 KEY = "birch-7241"
@@ -87,8 +88,8 @@ def main():
         raise ValueError("held-out fixture key or value occurs in the batch")
     training = receipt["training"]
     tiny = training["recipe"] == "tiny-cpu"
-    runtime = ev.configure_reference(args.device)
-    target, tokenizer, arms = ev.load_arms(training, args.device)
+    runtime = decoder.configure_reference(args.device)
+    target, tokenizer, arms = artifacts.load_arms(training, args.device)
     stops = target.generation_config.eos_token_id
     stops = set(stops if isinstance(stops, list) else [stops]) | {
         tokenizer.eos_token_id
@@ -109,7 +110,9 @@ def main():
         )
         if len(ids) + args.tokens + arms["baseline"].block_size - 2 > context:
             raise ValueError("agent turn exceeds model context")
-        tokens, rounds, _ = ev.decode(target, arms[arm], ids, args.tokens, stops=stops)
+        tokens, rounds, _ = decoder.decode(
+            target, arms[arm], ids, args.tokens, stops=stops
+        )
         end = next((i for i, t in enumerate(tokens) if t in stops), len(tokens))
         answer = tokenizer.decode(tokens[:end], skip_special_tokens=False).strip()
         return answer, dict(
@@ -144,7 +147,7 @@ def main():
                 recipe=training["recipe"],
                 target_revision=training["target_revision"],
                 device=args.device,
-                verifier_mode=ev.verifier_mode(target.device),
+                verifier_mode=decoder.verifier_mode(target.device),
                 finite_weights_checked=True,
                 tokens=args.tokens,
                 trials=args.trials,
@@ -156,10 +159,15 @@ def main():
                 template_sha256=ev.digest(tokenizer.chat_template),
                 source_sha256={
                     p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                    for p in (Path(__file__), Path(ev.__file__))
+                    for p in (
+                        Path(__file__),
+                        Path(ev.__file__),
+                        Path(artifacts.__file__),
+                        Path(decoder.__file__),
+                    )
                 },
                 weights={
-                    k: ev.model_digest(target if m is None else m)
+                    k: artifacts.model_digest(target if m is None else m)
                     for k, m in arms.items()
                 },
             )
@@ -191,7 +199,7 @@ def main():
                     kind="trial_summary",
                     trial=trial,
                     parity=parity,
-                    verifier_mode=ev.verifier_mode(target.device),
+                    verifier_mode=decoder.verifier_mode(target.device),
                 )
             )
             failed |= not all(parity.values()) or (

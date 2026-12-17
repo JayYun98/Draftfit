@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 import torch
 
-from draftfit.agent_traces.evaluation import decode, held_out
+from draftfit.agent_traces.decoder import decode
+from draftfit.agent_traces.evaluation import held_out
 from draftfit.agent_traces.storage import encode
 from draftfit.agent_traces.trainer import _tiny_models
 from draftfit.modeling.draft.dspark import DSparkDraftModel
@@ -87,7 +88,7 @@ class ReplayTest(unittest.TestCase):
     def test_reference_consumes_only_committed_tokens_and_taps(self):
         from contextlib import ExitStack
 
-        from draftfit.agent_traces.evaluation import verifier_mode
+        from draftfit.agent_traces.decoder import verifier_mode
 
         self.assertEqual(verifier_mode("mps:0"), "single_token_reference")
         with torch.random.fork_rng(devices=[]):
@@ -124,7 +125,7 @@ class ReplayTest(unittest.TestCase):
             inputs = []
             with (
                 patch(
-                    "draftfit.agent_traces.evaluation.verifier_mode",
+                    "draftfit.agent_traces.decoder.verifier_mode",
                     return_value="single_token_reference",
                 ),
                 patch.object(
@@ -157,7 +158,7 @@ class ReplayTest(unittest.TestCase):
                 self.assertTrue(torch.equal(context, expected_hidden))
 
     def test_weight_receipt_rejects_nonfinite_parameters(self):
-        from draftfit.agent_traces.evaluation import model_digest
+        from draftfit.agent_traces.artifacts import model_digest
 
         model = torch.nn.Linear(1, 1)
         with torch.no_grad():
@@ -166,7 +167,7 @@ class ReplayTest(unittest.TestCase):
             model_digest(model)
 
     def test_mps_reference_requires_strict_deterministic_algorithms(self):
-        from draftfit.agent_traces.evaluation import configure_reference
+        from draftfit.agent_traces.decoder import configure_reference
 
         previous = torch.get_deterministic_debug_mode()
         try:
