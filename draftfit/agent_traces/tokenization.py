@@ -53,7 +53,7 @@ def prompt_agreement(prompt, original):
 
 
 def _messages(message):
-    from .formats import normalize_blocks
+    from .invocation import normalize_blocks
 
     content = message.get("content")
     if isinstance(content, list):
