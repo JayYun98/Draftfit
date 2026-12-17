@@ -12,22 +12,7 @@ from pathlib import Path
 from .collector import refresh_sources
 from .dataset import prepare_snapshot
 from .recipes import RecipeName, resolve_recipe, target_tokenizer
-from .storage import encode, save
-
-
-def checkpoint_digest(directory):
-    directory = Path(directory)
-    config = directory / "config.json"
-    weights = sorted(directory.glob("*.safetensors"))
-    if not config.is_file() or not weights:
-        return None
-    digest = hashlib.sha256()
-    for item in [config, *weights, *sorted(directory.glob("*.safetensors.index.json"))]:
-        digest.update(item.name.encode())
-        with item.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-    return digest.hexdigest()
+from .storage import checkpoint_digest, encode, save
 
 
 def run(manifest):
@@ -75,6 +60,7 @@ def run(manifest):
         "replay_dataset.py",
         "recipes.py",
         "native.py",
+        "functions.py",
         "invocation.py",
     ):
         digest.update(Path(__file__).with_name(module).read_bytes())
@@ -121,6 +107,7 @@ def run(manifest):
         dataset.calls, previous_split=previous_split, lineage_calls=dataset.lineage
     )
     result = train_dataset(replay, recipe, output)
+    summary["baseline_sha256"] = checkpoint_digest(output / "baseline")
     summary["checkpoint_sha256"] = checkpoint_digest(output / "checkpoint")
     if not summary["checkpoint_sha256"]:
         raise ValueError("The trainer did not write a reloadable checkpoint.")

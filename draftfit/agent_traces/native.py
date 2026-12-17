@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 
+from .functions import proposal
 from .recipes import REVISION, TARGET
 
 
@@ -67,12 +68,18 @@ def verified_completion(call, prompt, tokenizer):
         ids[:-1], skip_special_tokens=False, clean_up_tokenization_spaces=False
     )
     response = call["response"]
-    if (
-        response.get("tool_calls")
-        or response.get("reasoning_content")
-        or call.get("response_boundary")
-    ):
-        raise ValueError("Expected one completed native text response.")
-    if text != response.get("content"):
+    if response.get("reasoning_content") or call.get("response_boundary"):
+        raise ValueError("Expected one completed native response.")
+    function = proposal(text, call.get("tools"))
+    if function:
+        calls = response.get("tool_calls") or []
+        if (
+            response.get("content")
+            or len(calls) != 1
+            or not calls[0].get("id")
+            or calls[0] != function.as_call(calls[0]["id"])
+        ):
+            raise ValueError("The native tool call differs from the recorded response.")
+    elif response.get("tool_calls") or text != response.get("content"):
         raise ValueError("The native completion does not match the recorded response.")
     return ids

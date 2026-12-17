@@ -21,6 +21,7 @@ def load_tests(loader, tests, pattern):
         "tests.test_agent_trace_batch",
         "tests.test_agent_trace_trainer",
         "tests.test_agent_trace_evaluation",
+        "tests.test_agent_trace_serving",
         "tests.test_family",
         "tests.test_family_capture_indexing",
         "tests.test_family_concurrency",

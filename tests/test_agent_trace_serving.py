@@ -1,0 +1,255 @@
+"""Exercise capture through real HTTP and the installed CLI's model and receipt boundaries."""
+
+import contextlib
+import io
+import json
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from draftfit.agent_traces.clients import _get, health
+from draftfit.agent_traces.engine import Engine, Generation, model_input
+from draftfit.agent_traces.functions import proposal
+from draftfit.agent_traces.protocols import ROUTES, Stream, reply_for
+from draftfit.agent_traces.recipes import TARGET
+from draftfit.agent_traces.replies import Answer, response_body
+from draftfit.agent_traces.serve import Service
+from draftfit.agent_traces.sources import read_calls
+from draftfit.agent_traces.tokenization import prompt_ids, tokenize_call
+from draftfit.agent_traces.trainer import _tiny_models
+from draftfit.cli import main
+
+TOOL = {
+    "type": "function",
+    "function": {
+        "name": "lookup",
+        "parameters": {"type": "object", "properties": {"key": {"type": "string"}}},
+    },
+}
+COMMAND = '<tool_call>\n{"name": "lookup", "arguments": {"key":"birch"}}\n</tool_call>'
+QUESTION = {"model": "local", "messages": [{"role": "user", "content": "Find birch."}]}
+RUN = "a" * 32
+
+
+def cli(*args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        main(["trace", *map(str, args)])
+    return json.loads(out.getvalue().splitlines()[-1])
+
+
+@contextlib.contextmanager
+def running(engine, capture=None, *, tools=False):
+    with Service(engine, 0, capture, allow_tools=tools) as server:
+        worker = threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.02}
+        )
+        worker.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            worker.join(3)
+
+
+def post(server, path, body, headers=None):
+    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+    try:
+        conn.request(
+            "POST",
+            path,
+            json.dumps(body),
+            {"Content-Type": "application/json", **(headers or {})},
+        )
+        r = conn.getresponse()
+        return r.status, json.loads(r.read())
+    finally:
+        conn.close()
+
+
+class ServerTests(unittest.TestCase):
+    def test_three_members_train_reload_reuse_and_reject_corrupt_export(self):
+        fixture = Path("examples/data/agent_traces/message-trace.json")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            train = ["train", "--recipe", "tiny-cpu"]
+            for member in ("alice", "bob", "carol"):
+                path = folder / (member + ".json")
+                path.write_text(fixture.read_text().replace("12", member))
+                train.extend(["--member", member, "transcript", path])
+            fresh = folder / "batch"
+            original = cli(*train, "--output", fresh)
+            self.assertEqual(original["sessions"], 3)
+            self.assertGreater(original["metrics"]["optimizer_steps"], 0)
+            reused = folder / "reused"
+            again = cli(*train, "--previous", fresh, "--output", reused)
+            self.assertTrue(again["unchanged"])
+            self.assertEqual(original["checkpoint_sha256"], again["checkpoint_sha256"])
+            prompt = {**QUESTION, "max_tokens": 6}
+            output = []
+            for arm in ("target", "baseline", "adapted"):
+                engine = Engine(reused, arm, "cpu", 16, 256)
+                with running(engine) as server:
+                    status = health(server.server_port)
+                    code, body = post(server, "/v1/chat/completions", prompt)
+                    self.assertEqual(code, 200)
+                    output.append(body["choices"][0]["message"]["content"])
+                    self.assertEqual(health(server.server_port)["captured"], 0)
+                    if arm == "adapted":
+                        self.assertEqual(
+                            status["draft_sha256"], again["checkpoint_sha256"]
+                        )
+                        self.assertGreater(
+                            health(server.server_port)["last"]["draft_rounds"], 0
+                        )
+            self.assertEqual(output, [output[0]] * 3)
+            checkpoint = Path(again["checkpoint"]) / "model.safetensors"
+            with checkpoint.open("ab") as f:
+                f.write(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                Engine(reused, "adapted", "cpu", 16, 256)
+
+    def test_only_deliberate_complete_sessions_are_recorded(self):
+        engine = SimpleNamespace(info={"model": TARGET, "mode": "greedy-text"})
+
+        def generate(client, request, **kwargs):
+            answer = Answer("local", "ok", 4, 2, request.get("max_tokens") != 1)
+            return Generation(
+                answer, model_input(client, request), {}, {"finish": "stop"}
+            )
+
+        engine.generate = generate
+        base = "/v1/chat/completions"
+        enrolled = f"/run/{RUN}/capture/pi/work" + base
+        with running(engine) as server:
+            self.assertEqual(post(server, enrolled, QUESTION)[0], 404)
+            self.assertEqual(post(server, "/tools" + base, QUESTION)[0], 404)
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            running(engine, Path(temp)) as server,
+        ):
+            for headers in ({"Origin": "null"}, {"Host": "example.org"}):
+                self.assertEqual(post(server, base, QUESTION, headers)[0], 403)
+            self.assertEqual(
+                post(server, "/capture/codex/other" + base, QUESTION)[0], 404
+            )
+            self.assertEqual(post(server, base, QUESTION)[0], 200)
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                _get(server.server_port, "/receipts/" + RUN)
+            with server.slot:
+                self.assertEqual(post(server, enrolled, QUESTION)[0], 429)
+            self.assertEqual(
+                post(server, enrolled, {**QUESTION, "max_tokens": 1})[0], 200
+            )
+            self.assertEqual(post(server, enrolled, QUESTION)[0], 200)
+            self.assertEqual(
+                _get(server.server_port, "/receipts/" + RUN),
+                {"completed": 2, "captured": 1},
+            )
+            self.assertEqual(health(server.server_port)["completed"], 3)
+            files = list((Path(temp) / "otlp").glob("*.json"))
+            self.assertEqual(len(files), 1)
+            (call,) = read_calls("otel", files[0])
+            self.assertEqual(call["session_id"], "work")
+            self.assertEqual(call["messages"], QUESTION["messages"])
+
+
+class NativeToolTests(unittest.TestCase):
+    def test_tool_history_and_real_token_boundaries_survive_capture(self):
+        engine = object.__new__(Engine)
+        engine.target, engine.tokenizer, _ = _tiny_models()
+        engine.draft = None
+        engine.max_tokens, engine.max_prompt = 512, 32768
+        engine.info = {"model": TARGET}
+        engine.tokenizer.eos_token = engine.tokenizer.convert_ids_to_tokens(255)
+        engine.stops = {255}
+
+        def emit(text):
+            return (
+                engine.tokenizer.encode(text, add_special_tokens=False) + [255],
+                [],
+                0.0,
+            )
+
+        first = {**QUESTION, "tools": [TOOL]}
+        path = "/tools/capture/pi/abc/v1/chat/completions"
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            running(engine, Path(temp), tools=True) as server,
+            patch(
+                "draftfit.agent_traces.engine.decode",
+                side_effect=[emit(COMMAND), emit("Result 513")],
+            ),
+        ):
+            engine.target.config.max_position_embeddings = 32768
+            status, body = post(server, path, first)
+            self.assertEqual(status, 200)
+            reply = body["choices"][0]["message"]
+            (fn,) = reply["tool_calls"]
+            result = {"role": "tool", "tool_call_id": fn["id"], "content": "513"}
+            second = {**first, "messages": [*first["messages"], reply, result]}
+            self.assertEqual(post(server, path, second)[0], 200)
+            calls = sorted(
+                (
+                    next(read_calls("otel", p))
+                    for p in (Path(temp) / "otlp").glob("*.json")
+                ),
+                key=lambda c: len(c["messages"]),
+            )
+            self.assertEqual(len(calls), 2)
+            self.assertNotIn("513", json.dumps(calls[0]["messages"]))
+            self.assertEqual(calls[1]["messages"][-1], result)
+            for call, text in zip(calls, (COMMAND, "Result 513"), strict=True):
+                replay = tokenize_call(call, engine.tokenizer, 4096)
+                ids = call["original_input_ids"]
+                completion = emit(text)[0]
+                self.assertEqual(ids, prompt_ids(call, engine.tokenizer))
+                self.assertEqual(replay.ids, ids + completion)
+                self.assertEqual(
+                    replay.loss_mask, [0] * len(ids) + [1] * len(completion)
+                )
+            calls[0]["response"]["tool_calls"][0]["function"]["arguments"] = "{}"
+            with self.assertRaisesRegex(ValueError, "tool call"):
+                tokenize_call(calls[0], engine.tokenizer, 4096)
+
+    def test_undeclared_partial_or_ambiguous_calls_fail(self):
+        for raw in (
+            COMMAND.replace("lookup", "remove"),
+            COMMAND + COMMAND,
+            COMMAND[:-1],
+            COMMAND.replace('"key"', '"key":1,"key"'),
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                proposal(raw, [TOOL])
+
+    def test_sse_and_json_return_the_same_call_for_each_agent(self):
+        from draftfit.agent_traces.invocation import messages_for
+
+        answer = Answer(
+            "local", COMMAND, 8, 12, True, proposal(COMMAND, [TOOL]).as_call("id1")
+        )
+        for client, path in ROUTES.items():
+            with self.subTest(client=client):
+                _, body = response_body(path, answer, False)
+                whole = reply_for(client, json.loads(body))
+                _, stream = response_body(path, answer, True)
+                reader = Stream(client)
+                events = [
+                    reader.event(l[6:])
+                    for l in stream.splitlines()
+                    if l.startswith(b"data: ")
+                ]
+                for msg in (whole, events[-1]):
+                    (clean,) = messages_for(msg)
+                    (fn,) = clean["tool_calls"]
+                    self.assertEqual(fn["id"], "id1")
+                    self.assertEqual(fn["function"]["name"], "lookup")
+                    args = fn["function"]["arguments"]
+                    self.assertEqual(
+                        json.loads(args) if isinstance(args, str) else args,
+                        {"key": "birch"},
+                    )

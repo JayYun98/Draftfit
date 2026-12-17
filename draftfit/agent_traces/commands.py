@@ -1,0 +1,198 @@
+"""Prepare an agent dataset, adapt one draft, or serve a completed batch."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .formats import EXTENSIONS
+from .recipes import RecipeName, resolve_recipe, target_tokenizer
+from .storage import encode, save
+
+
+def _sources(args):
+    items = [(None, *item) for item in args.source] + args.member
+    if not items:
+        raise ValueError("Specify --source KIND PATH or --member ID KIND PATH.")
+    sources = []
+    for contributor, kind, path in items:
+        if kind not in EXTENSIONS:
+            raise ValueError("Choose a source type: " + ", ".join(EXTENSIONS))
+        sources.append(
+            dict(
+                kind=kind,
+                path=str(Path(path).expanduser().resolve(strict=True)),
+                contributor=contributor,
+            )
+        )
+    return sources
+
+
+def _inspect(args):
+    from .dataset import prepare_snapshot
+    from .replay_dataset import ReplayDataset
+    from .tokenization import validate_snapshot
+
+    sources = _sources(args)
+    with TemporaryDirectory() as temp:
+        data = prepare_snapshot(sources, Path(temp))
+        report = {
+            **data.summary,
+            "native_pairs": sum("native_completion" in c for c in data.calls),
+        }
+        if args.verify_native:
+            validate_snapshot(data.calls, target_tokenizer())
+            report["verified_pairs"] = report["call_count"]
+        if report["session_count"] >= 2:
+            split = ReplayDataset(data.calls).split
+            report["sessions_per_split"] = {
+                name: len(keys) for name, keys in split.items()
+            }
+        print(encode(report))
+
+
+def _train(args):
+    from .batch import run
+
+    sources = _sources(args)
+    base = (
+        str(args.base_draft.expanduser().resolve(strict=True))
+        if args.base_draft
+        else None
+    )
+    resolve_recipe(args.recipe, base)
+    output = args.output.expanduser().resolve()
+    previous = (
+        (args.previous / "result.json").resolve(strict=True) if args.previous else None
+    )
+    for source in sources:
+        if output.is_relative_to(source["path"]):
+            raise ValueError("Choose an output directory outside all source folders.")
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    manifest = output / "manifest.json"
+    save(
+        manifest,
+        dict(
+            sources=sources,
+            recipe=args.recipe,
+            base_draft=base,
+            previous=str(previous) if previous else None,
+        ),
+    )
+    run(manifest)
+    receipt = json.loads((output / "result.json").read_text())
+    print(
+        encode(
+            dict(
+                batch=str(output),
+                checkpoint=str(Path(receipt["output"]) / "checkpoint"),
+                checkpoint_sha256=receipt["checkpoint_sha256"],
+                unchanged=receipt.get("unchanged", False),
+                calls=receipt["call_count"],
+                sessions=receipt["session_count"],
+                metrics=receipt.get("training", {}).get("metrics"),
+            )
+        )
+    )
+
+
+def _serve(args):
+    from .serve import serve
+
+    if (
+        not 0 <= args.port <= 65535
+        or not 1 <= args.max_tokens <= 4096
+        or not 1 <= args.max_prompt <= 32768
+    ):
+        raise ValueError(
+            "Use port 0–65535, 1–4096 output tokens and 1–32768 prompt tokens."
+        )
+    serve(args)
+
+
+def main(argv=None):
+    from .clients import PROFILES, ask
+
+    parser = argparse.ArgumentParser(prog="draftfit trace", description=__doc__)
+    actions = parser.add_subparsers(required=True)
+    agent = actions.add_parser(
+        "ask", help="Run an installed client once with a local text profile"
+    )
+    agent.add_argument("client", choices=sorted(PROFILES))
+    agent.add_argument("prompt")
+    agent.add_argument(
+        "--capture-session", help="Opt into recording this conversation with this ID"
+    )
+    agent.add_argument("--port", type=int, default=8091)
+    agent.set_defaults(run=ask)
+    inspect = actions.add_parser(
+        "inspect", help="Count usable calls without printing trace bodies"
+    )
+    inspect.add_argument(
+        "--verify-native",
+        action="store_true",
+        help="Require verified Qwen3-4B prompt and completion IDs",
+    )
+    inspect.set_defaults(run=_inspect)
+    train = actions.add_parser(
+        "train", help="Train and export to a new private batch folder"
+    )
+    train.add_argument("--recipe", required=True, choices=[r.value for r in RecipeName])
+    train.add_argument("--base-draft", type=Path)
+    train.add_argument("--output", type=Path, required=True)
+    train.add_argument(
+        "--previous",
+        type=Path,
+        help="Previous batch directory for split history and reuse",
+    )
+    train.set_defaults(run=_train)
+    for command in (inspect, train):
+        command.add_argument(
+            "--source",
+            metavar=("KIND", "PATH"),
+            nargs=2,
+            action="append",
+            default=[],
+            help="Local " + ", ".join(EXTENSIONS),
+        )
+        command.add_argument(
+            "--member",
+            metavar=("ID", "KIND", "PATH"),
+            nargs=3,
+            action="append",
+            default=[],
+            help="Separate each contributor's session IDs",
+        )
+    serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
+    serve.set_defaults(run=_serve)
+    serve.add_argument(
+        "--batch",
+        type=Path,
+        help="Completed trace batch. Omit to collect with pinned Qwen3-4B.",
+    )
+    serve.add_argument("--arm", choices=("target", "baseline", "adapted"))
+    serve.add_argument("--device", choices=("mps", "cuda", "cpu"), required=True)
+    serve.add_argument("--port", type=int, default=8091)
+    serve.add_argument("--max-tokens", type=int, default=256)
+    serve.add_argument("--max-prompt", type=int, default=16384)
+    serve.add_argument(
+        "--allow-tools",
+        action="store_true",
+        help="Enable single function proposals under /tools only",
+    )
+    serve.add_argument(
+        "--capture",
+        type=Path,
+        help="Private spool root for explicitly enrolled sessions",
+    )
+    args = parser.parse_args(argv)
+    old = os.umask(0o077)
+    try:
+        args.run(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    finally:
+        os.umask(old)

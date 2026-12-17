@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Iterator
@@ -38,3 +39,18 @@ class CallSnapshot:
         with self.path.open(encoding="utf8") as stream:
             for line in stream:
                 yield json.loads(line)
+
+
+def checkpoint_digest(directory):
+    directory = Path(directory)
+    config = directory / "config.json"
+    weights = sorted(directory.glob("*.safetensors"))
+    if not config.is_file() or not weights:
+        return None
+    digest = hashlib.sha256()
+    for item in [config, *weights, *sorted(directory.glob("*.safetensors.index.json"))]:
+        digest.update(item.name.encode())
+        with item.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    return digest.hexdigest()
