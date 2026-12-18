@@ -35,15 +35,15 @@ def _installed_python():
     return python
 
 
-def _launcher(path, command, *, prompt=False):
-    count = 1 if prompt else 0
-    usage = path.name + (' "prompt"' if prompt else "")
+def _launcher(path, command, usage="", suffix=""):
+    count = len(usage.split())
+    usage = (path.name + " " + usage).strip()
     script = (
         "#!/bin/sh\n"
         f"if [ \"$#\" -ne {count} ]; then echo 'Usage: {usage}' >&2; exit 2; fi\n"
         + "exec "
         + shlex.join([str(arg) for arg in command])
-        + (' -- "$1"' if prompt else "")
+        + suffix
         + "\n"
     )
     with path.open("x") as result:
@@ -67,14 +67,18 @@ def install(args):
     pin = ["--port", args.port, "--expect-draft", digest]
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
-        _launcher(
-            dest / "serve",
-            [*common, "serve", *pin, "--device", device, "--batch", batch],
-        )
+        server = [*common, "serve", *pin, "--device", device, "--batch", batch]
+        _launcher(dest / "serve", server)
+        _launcher(dest / "serve-capture", server, "directory", ' --capture="$1"')
         _launcher(dest / "status", [*common, "status", *pin])
         for client in PROFILES:
+            ask = [*common, "ask", client, *pin]
+            _launcher(dest / ("ask-" + client), ask, "prompt", ' -- "$1"')
             _launcher(
-                dest / ("ask-" + client), [*common, "ask", client, *pin], prompt=True
+                dest / ("capture-" + client),
+                ask,
+                "session prompt",
+                ' --capture-session="$1" -- "$2"',
             )
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)

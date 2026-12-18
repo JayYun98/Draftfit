@@ -151,12 +151,52 @@ class ServerTests(unittest.TestCase):
         )
         for client in ROUTES:
             self.assertEqual((dest / ("ask-" + client)).stat().st_mode & 0o777, 0o700)
+            self.assertEqual(
+                (dest / ("capture-" + client)).stat().st_mode & 0o777, 0o700
+            )
+        missing = subprocess.run([dest / "serve-capture"], capture_output=True)
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn(b"directory", missing.stderr)
         with self.assertRaisesRegex(ValueError, "does not match"):
             health(port, "a" * 64)
         extra = subprocess.run(
             [dest / "ask-pi", "hello", "--port", "80"], capture_output=True
         )
         self.assertEqual(extra.returncode, 2)
+
+    def test_capture_launchers_quote_data_without_reinterpreting_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            dest = root / "commands"
+            (root / "batch").mkdir()
+            probe = [
+                sys.executable,
+                "-c",
+                "import sys, json; print(json.dumps(sys.argv[1:]))",
+            ]
+            with (
+                patch(
+                    "draftfit.agent_traces.installation._installed_python",
+                    return_value=probe,
+                ),
+                patch(
+                    "draftfit.agent_traces.installation.serving_artifact",
+                    return_value=({"device": "mps"}, None, "a" * 64),
+                ),
+            ):
+                cli("install", "--batch", root / "batch", "--output", dest)
+            prompt = '--port $(echo other) "line"\nnext'
+            args = json.loads(
+                subprocess.check_output([dest / "capture-codex", "session:2", prompt])
+            )
+            self.assertEqual(args[-3:], ["--capture-session=session:2", "--", prompt])
+            logdir = str(root / "agent's logs")
+            server = json.loads(
+                subprocess.check_output([dest / "serve-capture", logdir])
+            )
+            self.assertIn("--capture=" + logdir, server)
+            ordinary = json.loads(subprocess.check_output([dest / "serve"]))
+            self.assertFalse(any(x.startswith("--capture") for x in ordinary))
 
     def test_only_deliberate_complete_sessions_are_recorded(self):
         engine = SimpleNamespace(info={"model": TARGET, "mode": "greedy-text"})
