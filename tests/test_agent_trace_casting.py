@@ -198,6 +198,51 @@ class CastingTest(unittest.TestCase):
             self.assertEqual(self.read(dict(self.row, finish_reason="length")), [])
         self.assertEqual([w.category for w in caught], [IncompleteCallWarning])
 
+    def test_mixed_message_fields_survive_and_conflicts_fail(self):
+        reply = dict(
+            role="assistant",
+            name="planner",
+            content=[
+                dict(type="thinking", thinking="plan"),
+                dict(type="text", text="now"),
+            ],
+            tool_calls=[
+                dict(type="function", id="t", function={"name": "ls", "arguments": {}})
+            ],
+        )
+        (call,) = self.read(dict(self.row, response=reply, finish_reason="tool_calls"))
+        self.assertEqual(
+            call["response"], dict(reply, content="now", reasoning_content="plan")
+        )
+        with self.assertRaises(ValueError):
+            self.read(dict(self.row, response=dict(reply, reasoning_content="other")))
+
+    def test_unknown_stop_reasons_do_not_authorize_an_update(self):
+        for key in ("finish_reason", "stop_reason"):
+            for reason in ("max_output_tokens", "LENGTH", 1, True, "other"):
+                with (
+                    self.subTest(key=key, reason=reason),
+                    warnings.catch_warnings(record=True) as caught,
+                ):
+                    warnings.simplefilter("always", IncompleteCallWarning)
+                    self.assertEqual(self.read({**self.row, key: reason}), [])
+                    self.assertEqual(
+                        self.read(
+                            dict(
+                                self.row,
+                                response={
+                                    "role": "assistant",
+                                    "content": "answer",
+                                    key: reason,
+                                },
+                            )
+                        ),
+                        [],
+                    )
+                    self.assertEqual(
+                        [w.category for w in caught], [IncompleteCallWarning] * 2
+                    )
+
     def test_custom_tool_and_ambiguous_json(self):
         tool = dict(id=0, type="custom", custom={"name": "read", "input": "path"})
         response = dict(role="assistant", tool_calls=[tool])

@@ -7,7 +7,6 @@ from copy import deepcopy
 from pathlib import Path
 
 from .invocation import (
-    INCOMPLETE,
     Message,
     NormalizedCall,
     Rows,
@@ -16,7 +15,7 @@ from .invocation import (
     messages_for,
     skip,
 )
-from .observations import capture_attribute
+from .observations import capture_attribute, complete_reasons
 
 _FIELDS = (
     "session_id",
@@ -83,7 +82,7 @@ def _message(raw: dict) -> Iterator[Message]:
             raise ValueError("Expected content blocks")
     elif content is not None and not isinstance(content, str):
         raise ValueError("Expected text or content blocks")
-    for msg in messages_for(deepcopy(raw)):
+    for msg in messages_for(deepcopy(raw), preserve_fields=True):
         if msg["role"] != "assistant" and any(
             k in msg for k in ("tool_calls", "reasoning_content", "reasoning_details")
         ):
@@ -116,8 +115,9 @@ def _cast(row: dict, line: int) -> Iterator[NormalizedCall]:
         item.get("completed", True) is not True
         or item.get("partial", False) is not False
         or item.get("status", "completed") != "completed"
-        or item.get("finish_reason") in INCOMPLETE
-        or item.get("stop_reason") in INCOMPLETE
+        or not complete_reasons(
+            item[k] for k in ("finish_reason", "stop_reason") if k in item
+        )
         for item in (row, response)
     ):
         skip(line, "incomplete generation")

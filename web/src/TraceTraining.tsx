@@ -80,7 +80,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                         try {
                             const map = JSON.parse(fieldMap);
                             if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error();
-                            fields = {field_map: map};
+                            fields = {field_map: fieldMap};
                         } catch { throw new Error("Enter a JSON object of field paths or leave the map blank."); }
                     }
                     await api(root + "/sources", {...source, ...fields, ...(contributor ? {contributor} : {})});

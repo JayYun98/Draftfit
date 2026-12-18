@@ -147,7 +147,7 @@ it("corrects a call map, saves typed overrides and restores recipe defaults", as
     change("Field map (optional)", '{"messages":"input.prompt"}');
     click("Add source");
     await screen.findByText("./calls.jsonl");
-    expect(sources[0]).toMatchObject({ kind: "calls", field_map: { messages: "input.prompt" } });
+    expect(sources[0]).toMatchObject({ kind: "calls", field_map: '{"messages":"input.prompt"}' });
     fireEvent.click(screen.getByText("Batch settings"));
     change("Windows per update", "3");
     change("Learning rate", "0.0002");

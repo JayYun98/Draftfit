@@ -65,7 +65,7 @@ Keep map files outside watched directories.
 | `response` | Required assistant message or a single assistant string. Function and custom tool calls and `reasoning_content` can be part of assistant messages. |
 | `tools`, `model`, `chat_template`, `chat_template_kwargs` | Optional tool definition list, model and template strings, and template arguments object. |
 | `original_input_ids`, `native_completion` | Optional prompt IDs and typed completion evidence. Native recipes still verify the pinned model, rendered prompt, template digest, revision, decoded reply and stop token. |
-| `status`, `completed`, `partial`, `finish_reason`, `stop_reason` | Indicators of incomplete calls. Exclude failed, partial or truncated generations; check warnings before training. |
+| `status`, `completed`, `partial`, `finish_reason`, `stop_reason` | Skip failed, partial or truncated generations. If present, a stop reason must be `stop`, `end_turn`, `stop_sequence`, `tool_use`, `tool_calls`, `function_call` or `completed` (case insensitive). Check warnings before training. |
 
 Mapping does not turn text into native token evidence. For token-only logs use
 [invocations](AGENT_TRACE_REPLAY_EXPORT.md#native-invocation-jsonl). A stream of

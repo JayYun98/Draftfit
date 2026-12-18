@@ -185,12 +185,22 @@ def normalize_message(raw):
     return msg
 
 
-def messages_for(raw):
+def messages_for(raw, *, preserve_fields=False):
     msg = normalize_message(raw)
     if isinstance(msg.get("content"), list) and msg["role"] != "tool":
-        return [
+        expanded = [
             normalize_message(m) for m in normalize_blocks(msg["role"], msg["content"])
         ]
+        if preserve_fields:
+            extras = {k: v for k, v in msg.items() if k not in ("role", "content")}
+            if extras:
+                if len(expanded) != 1 or expanded[0]["role"] != msg["role"]:
+                    raise ValueError("Ambiguous block metadata")
+                for key, value in extras.items():
+                    if key in expanded[0] and expanded[0][key] != value:
+                        raise ValueError("Conflicting block metadata")
+                    expanded[0][key] = value
+        return expanded
     return [msg]
 
 

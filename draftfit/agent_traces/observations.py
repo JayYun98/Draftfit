@@ -227,6 +227,14 @@ _COMPLETE_REASONS = {
 }
 
 
+def complete_reasons(reasons):
+    """Only explicitly recognized stop markers are safe for paired replay."""
+    return all(
+        isinstance(reason, str) and reason.lower() in _COMPLETE_REASONS
+        for reason in reasons
+    )
+
+
 def _otel_complete(attrs, output):
     if output.get("status", "completed") != "completed":
         return False
@@ -238,10 +246,7 @@ def _otel_complete(attrs, output):
     reported = [
         output[key] for key in ("finish_reason", "stop_reason") if key in output
     ]
-    return all(
-        isinstance(reason, str) and reason.lower() in _COMPLETE_REASONS
-        for reason in [*reasons, *reported]
-    )
+    return complete_reasons([*reasons, *reported])
 
 
 _OTEL_ATTRIBUTES = {

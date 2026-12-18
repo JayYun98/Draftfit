@@ -339,8 +339,13 @@ def test_custom_source_and_batch_settings_survive_restart(tmp_path):
         for invalid in [
             dict(item, kind="otel"),
             dict(item, field_map={"source": "bad"}),
+            dict(item, field_map='{"session_id":"a", "session_id":"b"}'),
+            dict(item, field_map="null"),
         ]:
             assert client.post(API + "/sources", json=invalid).status_code == 400
+        client.post(
+            API + "/sources", json=dict(item, field_map=json.dumps(mapping))
+        ).raise_for_status()
         client.post(API + "/sources", json=item).raise_for_status()
         assert (
             client.post(API + "/sources", json=dict(item, field_map={})).status_code

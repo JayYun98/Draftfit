@@ -22,7 +22,7 @@ from draftfit.application.trace_recipes import (
     recipe_catalog,
     resolve_recipe,
 )
-from draftfit.artifacts import save
+from draftfit.artifacts import save, unique_object
 from draftfit.data.qwen3_4b import REVISION, TARGET
 
 ACTIVE = ("queued", "running", "cancelling")
@@ -105,7 +105,7 @@ def _delivery_commands(batch, training, digest):
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: SourceKind
-    field_map: dict[str, str] | None = None
+    field_map: dict[str, str] | str | None = None
     path: str | None = Field(default=None, min_length=1)
     managed: bool = False
     contributor: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
@@ -206,10 +206,14 @@ class TraceTraining:
             )
 
     def add(self, body: Source):
-        if body.field_map is not None:
+        field_map = body.field_map
+        if field_map is not None:
             if body.kind != "calls":
                 raise ValueError("Field mapping requires the calls source.")
-            validate_field_map(body.field_map)
+            # Preserve pasted JSON until duplicate destination keys can be rejected.
+            if isinstance(field_map, str):
+                field_map = json.loads(field_map, object_pairs_hook=unique_object)
+            validate_field_map(field_map)
         if body.project_cwd is not None:
             if body.kind != "codex" or body.path or body.managed:
                 raise ValueError(
@@ -264,7 +268,7 @@ class TraceTraining:
                         raise ValueError(
                             "This source already belongs to a different contributor."
                         )
-                    if source.get("field_map", {}) != (body.field_map or {}):
+                    if source.get("field_map", {}) != (field_map or {}):
                         raise ValueError(
                             "Remove this source before replacing its field map."
                         )
@@ -274,7 +278,7 @@ class TraceTraining:
                 {
                     "id": uuid.uuid4().hex,
                     "kind": body.kind,
-                    **({"field_map": body.field_map} if body.field_map else {}),
+                    **({"field_map": field_map} if field_map else {}),
                     "managed": body.managed,
                     **({"contributor": body.contributor} if body.contributor else {}),
                     "path": str(path),
