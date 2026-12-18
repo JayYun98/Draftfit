@@ -85,23 +85,36 @@ def _shortcuts(dest, server, common, pin):
         )
 
 
+def _source(args):
+    if args.bundle:
+        if not args.device:
+            raise ValueError("Select --device for the recipient machine.")
+        _, folder, digest = serving_artifact(
+            None, "adapted", bundle=args.bundle, expected=args.expect_draft
+        )
+        return "--bundle", folder, digest, args.device
+    batch = args.batch.expanduser().resolve(strict=True)
+    training, _, digest = serving_artifact(batch, "adapted", expected=args.expect_draft)
+    return "--batch", batch, digest, args.device or training["device"]
+
+
 def install(args):
     if not 1 <= args.port <= 65535:
         raise ValueError("Use a port from 1 to 65535.")
     python = _installed_python()
-    batch = args.batch.expanduser().resolve(strict=True)
-    training, _, digest = serving_artifact(batch, "adapted")
-    device = args.device or training["device"]
+    option, origin, digest, device = _source(args)
     if device not in {"cpu", "mps", "cuda"}:
         raise ValueError("Choose an available device.")
     dest = args.output.expanduser().absolute()
-    if dest.resolve().is_relative_to(batch):
-        raise ValueError("Choose an installation directory outside the training batch.")
+    if dest.resolve().is_relative_to(origin):
+        raise ValueError(
+            "Choose an installation directory outside the batch or bundle."
+        )
     common = [*python, "-m", "draftfit.cli", "trace"]
     pin = ["--port", args.port, "--expect-draft", digest]
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
-        server = [*common, "serve", *pin, "--device", device, "--batch", batch]
+        server = [*common, "serve", *pin, "--device", device, option, origin]
         _shortcuts(dest, server, common, pin)
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)

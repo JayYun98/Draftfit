@@ -135,7 +135,15 @@ def reusable(receipt):
     return True
 
 
-def serving_artifact(batch, arm):
+def serving_artifact(batch, arm, *, bundle=None, expected=None):
+    if expected is not None and arm != "adapted":
+        raise ValueError("Expected an adapted draft.")
+    if bundle is not None:
+        from .bundle import read_bundle
+
+        if arm != "adapted" or batch is not None:
+            raise ValueError("A bundle serves only the adapted draft.")
+        return read_bundle(bundle, expected)
     if batch is None:
         if arm != "target":
             raise ValueError("Choose a completed batch to use a draft.")
@@ -145,7 +153,10 @@ def serving_artifact(batch, arm):
     if arm == "target":
         return training, None, None
     name = {"adapted": "checkpoint", "baseline": "baseline"}[arm]
-    return training, *_export(receipt, name)
+    directory, digest = _export(receipt, name)
+    if expected is not None and digest != expected:
+        raise ValueError("The batch no longer matches the installed draft.")
+    return training, directory, digest
 
 
 def comparison(batch):

@@ -52,9 +52,13 @@ def model_input(client, request, *, tools=False):
 
 
 class Engine:
-    def __init__(self, batch, arm, device, max_tokens, max_prompt):
+    def __init__(
+        self, batch, arm, device, max_tokens, max_prompt, *, bundle=None, expected=None
+    ):
         configure_reference(device)
-        training, path, sha = serving_artifact(batch, arm)
+        training, path, sha = serving_artifact(
+            batch, arm, bundle=bundle, expected=expected
+        )
         self.target, self.tokenizer = load_target(training, device)
         self.draft = load_draft(path, self.target.dtype).to(device) if path else None
         self.max_tokens = max_tokens

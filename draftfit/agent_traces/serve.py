@@ -225,12 +225,16 @@ class Handler(BaseHTTPRequestHandler):
 def serve(args):
     from .engine import Engine
 
-    arm = args.arm or ("adapted" if args.batch else "target")
-    engine = Engine(args.batch, arm, args.device, args.max_tokens, args.max_prompt)
-    if args.expect_draft and (
-        arm != "adapted" or engine.info["draft_sha256"] != args.expect_draft
-    ):
-        raise ValueError("The batch no longer matches the installed draft.")
+    arm = args.arm or ("adapted" if args.batch or args.bundle else "target")
+    engine = Engine(
+        args.batch,
+        arm,
+        args.device,
+        args.max_tokens,
+        args.max_prompt,
+        bundle=args.bundle,
+        expected=args.expect_draft,
+    )
     with Service(
         engine,
         args.port,

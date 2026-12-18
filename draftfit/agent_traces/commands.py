@@ -221,18 +221,42 @@ def _data_commands(actions):
         )
 
 
-def _serving_commands(actions):
-    from .clients import PROFILES, ask
-    from .installation import install, status
+def _bundle(args):
+    from .bundle import publish
+    from .receipts import serving_artifact
 
-    setup = actions.add_parser(
-        "install", help="Create removable launchers for this batch"
+    verified = serving_artifact(args.batch.expanduser(), "adapted")
+    print(encode(publish(args.batch, args.output, verified)))
+
+
+def _installation_commands(actions):
+    from .installation import install
+
+    share = actions.add_parser(
+        "bundle", help="Export a portable draft without the training records"
     )
-    setup.add_argument("--batch", type=Path, required=True)
+    share.add_argument("--batch", type=Path, required=True)
+    share.add_argument("--output", type=Path, required=True)
+    share.set_defaults(run=_bundle)
+    setup = actions.add_parser(
+        "install", help="Create removable launchers for a batch or bundle"
+    )
+    source = setup.add_mutually_exclusive_group(required=True)
+    source.add_argument("--batch", type=Path)
+    source.add_argument(
+        "--bundle", type=Path, help="Requires --expect-draft and --device"
+    )
     setup.add_argument("--output", type=Path, required=True)
     setup.add_argument("--device", choices=("mps", "cuda", "cpu"))
     setup.add_argument("--port", type=int, default=8091)
     setup.set_defaults(run=install)
+    return setup
+
+
+def _agent_commands(actions):
+    from .clients import PROFILES, ask
+    from .installation import status
+
     check = actions.add_parser(
         "status", help="Check the local server, draft digest and clients on PATH"
     )
@@ -253,9 +277,17 @@ def _serving_commands(actions):
     )
     agent.add_argument("--port", type=int, default=8091)
     agent.set_defaults(run=ask)
+    return agent, check
+
+
+def _serving_commands(actions):
+    setup = _installation_commands(actions)
+    agent, check = _agent_commands(actions)
     serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
     serve.set_defaults(run=_serve)
-    serve.add_argument(
+    serving_source = serve.add_mutually_exclusive_group()
+    serving_source.add_argument("--bundle", type=Path, help="Requires --expect-draft")
+    serving_source.add_argument(
         "--batch",
         type=Path,
         help="Completed trace batch. Omit to collect with pinned Qwen3-4B.",
@@ -270,7 +302,7 @@ def _serving_commands(actions):
         action="store_true",
         help="Enable one constrained client-side read per file question",
     )
-    for item in (agent, serve, check):
+    for item in (agent, serve, check, setup):
         item.add_argument(
             "--expect-draft", help="Require an adapted draft with this SHA-256 digest"
         )
