@@ -51,6 +51,40 @@ def _launcher(path, command, usage="", suffix=""):
     path.chmod(0o700)
 
 
+def _shortcuts(dest, server, common, pin):
+    _launcher(dest / "serve", server)
+    _launcher(dest / "serve-capture", server, "directory", ' --capture="$1"')
+    _launcher(dest / "serve-read", [*server, "--allow-read"])
+    _launcher(
+        dest / "serve-capture-read",
+        [*server, "--allow-read"],
+        "directory",
+        ' --capture="$1"',
+    )
+    _launcher(dest / "status", [*common, "status", *pin])
+    _launcher(
+        dest / "read",
+        [*common, "ask", *pin],
+        "client file prompt",
+        ' --read-file="$2" -- "$1" "$3"',
+    )
+    _launcher(
+        dest / "capture-read",
+        [*common, "ask", *pin],
+        "client session file prompt",
+        ' --capture-session="$2" --read-file="$3" -- "$1" "$4"',
+    )
+    for client in PROFILES:
+        ask = [*common, "ask", client, *pin]
+        _launcher(dest / ("ask-" + client), ask, "prompt", ' -- "$1"')
+        _launcher(
+            dest / ("capture-" + client),
+            ask,
+            "session prompt",
+            ' --capture-session="$1" -- "$2"',
+        )
+
+
 def install(args):
     if not 1 <= args.port <= 65535:
         raise ValueError("Use a port from 1 to 65535.")
@@ -68,18 +102,7 @@ def install(args):
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
         server = [*common, "serve", *pin, "--device", device, "--batch", batch]
-        _launcher(dest / "serve", server)
-        _launcher(dest / "serve-capture", server, "directory", ' --capture="$1"')
-        _launcher(dest / "status", [*common, "status", *pin])
-        for client in PROFILES:
-            ask = [*common, "ask", client, *pin]
-            _launcher(dest / ("ask-" + client), ask, "prompt", ' -- "$1"')
-            _launcher(
-                dest / ("capture-" + client),
-                ask,
-                "session prompt",
-                ' --capture-session="$1" -- "$2"',
-            )
+        _shortcuts(dest, server, common, pin)
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
         raise

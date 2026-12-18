@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .capture import Capture
 from .loopback import local_request, read_request
 from .protocols import CHAT, MESSAGES, RESPONSES, ROUTES
+from .read_profile import read_progress
 from .replies import response_body
 from .spool import encode, private_dir
 
@@ -25,12 +26,22 @@ class Route:
     session: str | None
     run: str | None
     tools: bool
+    read: bool = False
 
 
 def endpoint(path):
     """A recorded call must name its client and conversation on the wire."""
     if path.endswith(MESSAGES + "?beta=true"):
         path = path.removesuffix("?beta=true")
+    read = re.fullmatch(
+        r"/run/([a-f0-9]{32})/read/([a-z]+)(?:/capture/([A-Za-z0-9_.:-]{1,128}))?(/v1/[^?]+)",
+        path,
+    )
+    if read:
+        run, client, session, route = read.groups()
+        if ROUTES.get(client) != route or session in (".", ".."):
+            return None
+        return Route(client, session, run, tools=False, read=True)
     match = re.fullmatch(
         r"(?:/run/([a-f0-9]{32}))?(/tools)?(?:/capture/([a-z]+)/([A-Za-z0-9_.:-]{1,128}))?(/v1/[^?]+)",
         path,
@@ -49,10 +60,13 @@ class Service(ThreadingHTTPServer):
     daemon_threads = False
     allow_reuse_address = True
 
-    def __init__(self, engine, port, capture=None, *, allow_tools=False):
+    def __init__(
+        self, engine, port, capture=None, *, allow_tools=False, allow_read=False
+    ):
         self.engine = engine
         self.spool = private_dir(private_dir(capture) / "otlp") if capture else None
         self.allow_tools = allow_tools
+        self.allow_read = allow_read or allow_tools
         self.slot = threading.Lock()
         self.receipts = OrderedDict()
         self.completed = 0
@@ -68,6 +82,7 @@ class Service(ThreadingHTTPServer):
             **self.engine.info,
             "capture_enabled": self.spool is not None,
             "tools_enabled": self.allow_tools,
+            "read_enabled": self.allow_read,
             "supports_receipts": True,
             "completed": self.completed,
             "captured": self.captured,
@@ -79,7 +94,14 @@ class Service(ThreadingHTTPServer):
             return None
         try:
             started = time.time_ns()
-            result = self.engine.generate(route.client, request, tools=route.tools)
+            result = self.engine.generate(
+                route.client, request, tools=route.tools or route.read
+            )
+            progress = {}
+            if route.read:
+                progress = read_progress(
+                    route.client, self.receipts.get(route.run, {}), result
+                )
             answer = result.answer
             capture = bool(
                 route.session and answer.stopped and (answer.text or answer.tool)
@@ -92,19 +114,22 @@ class Service(ThreadingHTTPServer):
                     request={"model": self.engine.info["model"], **result.prompt},
                     prefix=result.prompt["messages"],
                 ).commit(self.spool, reply=answer.message(), evidence=result.evidence)
-            self._committed(route, result.stats, capture)
+            self._committed(route, result.stats, capture, progress)
             return answer
         finally:
             self.slot.release()
 
-    def _committed(self, route, stats, capture):
+    def _committed(self, route, stats, capture, progress):
         self.completed += 1
         self.captured += int(capture)
         self.last = {**stats, "captured": capture}
         if route.run:
             old = self.receipts.get(route.run, {"completed": 0, "captured": 0})
             self.receipts[route.run] = dict(
-                completed=old["completed"] + 1, captured=old["captured"] + int(capture)
+                old,
+                completed=old["completed"] + 1,
+                captured=old["captured"] + int(capture),
+                **progress,
             )
             self.receipts.move_to_end(route.run)
             if len(self.receipts) > 256:
@@ -160,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             route is None
             or (route.session and self.server.spool is None)
             or (route.tools and not self.server.allow_tools)
+            or (route.read and not self.server.allow_read)
         ):
             return self._reply(404, {"error": "Unknown or disabled endpoint."})
         try:
@@ -206,7 +232,11 @@ def serve(args):
     ):
         raise ValueError("The batch no longer matches the installed draft.")
     with Service(
-        engine, args.port, args.capture, allow_tools=args.allow_tools
+        engine,
+        args.port,
+        args.capture,
+        allow_tools=args.allow_tools,
+        allow_read=args.allow_read,
     ) as server:
         print(
             encode(

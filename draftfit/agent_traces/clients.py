@@ -8,15 +8,18 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from secrets import token_hex
 from tempfile import TemporaryDirectory
+
+from .read_profile import instruction, stage_text
 
 MODEL = "draftfit-local"
 LOCAL_KEY = "draftfit-loopback"
 
 
-def _pi(folder, origin):
+def _pi(folder, origin, read):
     config = dict(
         baseUrl=origin + "/v1",
         api="openai-completions",
@@ -34,11 +37,11 @@ def _pi(folder, origin):
         "--no-extensions",
         "--no-skills",
         "--no-context-files",
-        "--no-tools",
+        *(["--tools", "read"] if read else ["--no-tools"]),
     ], {"PI_CODING_AGENT_DIR": str(folder)}
 
 
-def _codex(folder, origin):
+def _codex(folder, origin, read):
     provider = {
         "name": "Draftfit",
         "base_url": origin + "/v1",
@@ -63,6 +66,16 @@ def _codex(folder, origin):
         "-m",
         MODEL,
     ]
+    if read:
+        server = folder / "evidence_mcp.py"
+        shutil.copyfile(Path(__file__).with_name(server.name), server)
+        options += [
+            f"mcp_servers.evidence.command={json.dumps(sys.executable)}",
+            f'mcp_servers.evidence.args=["-I", "-S", {json.dumps(str(server))}]',
+            'web_search="disabled"',
+        ]
+        for feature in ("shell_tool", "tool_search", "goals", "multi_agent"):
+            args.extend(["--disable", feature])
     for feature in ("hooks", "apps", "plugins", "shell_snapshot"):
         args.extend(["--disable", feature])
     for option in options:
@@ -70,8 +83,17 @@ def _codex(folder, origin):
     return args, {}
 
 
-def _claude(folder, origin):
-    return ["--bare", "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config"], {
+def _claude(folder, origin, read):
+    tools = ["Read", "--allowedTools", "Read", "--max-turns", "3"] if read else [""]
+    return [
+        "--bare",
+        "-p",
+        "--model",
+        MODEL,
+        "--tools",
+        *tools,
+        "--strict-mcp-config",
+    ], {
         "ANTHROPIC_BASE_URL": origin,
         "ANTHROPIC_API_KEY": LOCAL_KEY,
         "CLAUDE_CONFIG_DIR": str(folder),
@@ -80,7 +102,7 @@ def _claude(folder, origin):
     }
 
 
-def _hermes(folder, origin):
+def _hermes(folder, origin, read):
     return [
         "--base_url",
         origin + "/v1",
@@ -89,13 +111,13 @@ def _hermes(folder, origin):
         "--model",
         MODEL,
         "--max_turns",
-        "1",
+        "3" if read else "1",
         "--enabled_toolsets",
-        "none",
+        "file" if read else "none",
     ], {"HERMES_HOME": str(folder)}
 
 
-def _opencode(folder, origin):
+def _opencode(folder, origin, read):
     provider = dict(
         npm="@ai-sdk/openai-compatible",
         name="Draftfit",
@@ -107,7 +129,7 @@ def _opencode(folder, origin):
         enabled_providers=["draftfit"],
         autoupdate=False,
         share="disabled",
-        permission={"*": "deny"},
+        permission={"*": "deny", "read": "allow"} if read else {"*": "deny"},
         small_model="draftfit/" + MODEL,
     )
     env = {
@@ -167,18 +189,21 @@ def health(port, expected=None):
     return status
 
 
-def profile(client, folder, port, session, prompt, *, run=None):
+def profile(client, folder, port, session, prompt, *, run=None, read=False):
     url = f"http://127.0.0.1:{port}"
     if run:
         url += f"/run/{run}"
+    if read:
+        url += f"/read/{client}"
+        prompt = instruction(client, prompt)
     if session is not None:
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", session) or session in {
             ".",
             "..",
         }:
             raise ValueError("Use a stable session ID without whitespace or slashes.")
-        url += f"/capture/{client}/{session}"
-    args, extra = PROFILES[client](folder, url)
+        url += f"/capture/{session}" if read else f"/capture/{client}/{session}"
+    args, extra = PROFILES[client](folder, url, read)
     env = {
         key: os.environ[key]
         for key in ("PATH", "LANG", "TERM", "TMPDIR", "USER", "LOGNAME", "HOME")
@@ -204,6 +229,10 @@ def ask(args):
             f"Install {binary(args.client)} and make it available on PATH."
         )
     before = health(args.port, args.expect_draft)
+    if args.read_file and not before.get("read_enabled"):
+        raise ValueError(
+            "File reads are off. Start trace serve with --allow-read first."
+        )
     if args.capture_session and not before["capture_enabled"]:
         raise ValueError(
             "This server has capture off. Start it with --capture DIR first."
@@ -211,8 +240,16 @@ def ask(args):
     run = token_hex(16)
     with TemporaryDirectory(prefix="draftfit-") as temp:
         folder = Path(temp)
+        if args.read_file:
+            stage_text(args.read_file, folder)
         cmd, env = profile(
-            args.client, folder, args.port, args.capture_session, args.prompt, run=run
+            args.client,
+            folder,
+            args.port,
+            args.capture_session,
+            args.prompt,
+            run=run,
+            read=bool(args.read_file),
         )
         result = subprocess.run(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL)
         if result.returncode:
@@ -220,5 +257,9 @@ def ask(args):
     after = _get(args.port, "/receipts/" + run)
     if not after.get("completed"):
         raise ValueError("No completed request reached the local server.")
+    if args.read_file and not after.get("read_returned"):
+        raise ValueError(
+            "The client did not return a matching file result and a completed answer."
+        )
     if args.capture_session is not None and after.get("captured") != after["completed"]:
         raise ValueError("Some responses were not captured. Check the token budget.")

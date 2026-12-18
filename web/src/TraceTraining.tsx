@@ -133,6 +133,10 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                                 <pre aria-label="Install shortcuts">{run.install_command + "\n./my-draft/serve"}</pre>
                                 <p>In a second terminal:</p>
                                 <pre>{'./my-draft/status\n./my-draft/ask-pi "What is 12 + 7?"'}</pre>
+                                <p>To ask about one UTF-8 file, stop the server and start <code>./my-draft/serve-read</code>. Recording stays off.</p>
+                                <pre>{'./my-draft/read pi notes.txt "Summarize these notes."'}</pre>
+                                <p>To collect new calls, start <code>./my-draft/serve-capture ./new-calls</code> instead. Use a separate ID for each conversation.</p>
+                                <pre>{'./my-draft/capture-pi example-1 "What is 12 + 7?"\ndraftfit trace inspect --source otel ./new-calls/otlp'}</pre>
                             </details>}
                         </>}
                         <p><a href={"/api/jobs/" + encodeURIComponent(run.id) + "/log"} target="_blank" rel="noreferrer">Open job log</a></p>

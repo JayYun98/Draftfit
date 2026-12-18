@@ -244,6 +244,11 @@ def _serving_commands(actions):
     agent.add_argument("client", choices=sorted(PROFILES))
     agent.add_argument("prompt")
     agent.add_argument(
+        "--read-file",
+        type=Path,
+        help="Let the client read a temporary copy of one UTF-8 text file (up to 16 KiB)",
+    )
+    agent.add_argument(
         "--capture-session", help="Opt into recording this conversation with this ID"
     )
     agent.add_argument("--port", type=int, default=8091)
@@ -260,6 +265,11 @@ def _serving_commands(actions):
     serve.add_argument("--port", type=int, default=8091)
     serve.add_argument("--max-tokens", type=int, default=256)
     serve.add_argument("--max-prompt", type=int, default=16384)
+    serve.add_argument(
+        "--allow-read",
+        action="store_true",
+        help="Enable one constrained client-side read per file question",
+    )
     for item in (agent, serve, check):
         item.add_argument(
             "--expect-draft", help="Require an adapted draft with this SHA-256 digest"

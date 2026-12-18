@@ -197,6 +197,16 @@ class ServerTests(unittest.TestCase):
             self.assertIn("--capture=" + logdir, server)
             ordinary = json.loads(subprocess.check_output([dest / "serve"]))
             self.assertFalse(any(x.startswith("--capture") for x in ordinary))
+            self.assertNotIn("--allow-read", ordinary)
+            read = json.loads(
+                subprocess.check_output(
+                    [dest / "capture-read", "pi", "case", logdir, prompt]
+                )
+            )
+            self.assertEqual(
+                read[-5:],
+                ["--capture-session=case", "--read-file=" + logdir, "--", "pi", prompt],
+            )
 
     def test_only_deliberate_complete_sessions_are_recorded(self):
         engine = SimpleNamespace(info={"model": TARGET, "mode": "greedy-text"})
