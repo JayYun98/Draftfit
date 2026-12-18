@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from draftfit.agent_traces.replay_dataset import ReplayDataset
+from draftfit.application.trace_recipes import RecipeName, validate_options
 from draftfit.data.qwen3_4b import REVISION, TARGET
 
 
@@ -33,31 +34,26 @@ def _settings(recipe):
         if not recipe_file.is_file():
             raise ValueError("use tiny-cpu or a Qwen3-4B recipe JSON with base_draft")
         settings = json.loads(recipe_file.read_text())
-        allowed = {
-            "recipe",
-            "base_draft",
-            "device",
-            "max_length",
-            "max_steps",
-            "max_eval_steps",
-            "num_anchors",
-            "trainable",
-        }
-        if not {"recipe", "base_draft"} <= set(settings) <= allowed or settings[
-            "recipe"
-        ] not in {
-            "tiny-cpu",
-            "qwen3-4b-dspark",
-        }:
-            raise ValueError("expected qwen3-4b-dspark recipe and a local base_draft")
+        if not isinstance(settings, dict) or settings.get("recipe") not in (
+            RecipeName.TINY,
+            RecipeName.FULL,
+        ):
+            raise ValueError("expected tiny-cpu or qwen3-4b-dspark recipe")
         profile = settings["recipe"]
-        base_draft = (recipe_file.parent / settings["base_draft"]).resolve(strict=True)
-    for key in ("max_steps", "max_eval_steps", "max_length", "num_anchors"):
-        if key in settings and (type(settings[key]) is not int or settings[key] < 1):
-            raise ValueError(f"{key} must be a positive integer")
+        options = {
+            k: v for k, v in settings.items() if k not in ("recipe", "base_draft")
+        }
+        validate_options(options, tiny=profile == RecipeName.TINY)
+        if "base_draft" in settings or profile != RecipeName.TINY:
+            if (
+                not isinstance(settings.get("base_draft"), str)
+                or not settings["base_draft"].strip()
+            ):
+                raise ValueError("expected a local base_draft")
+            base_draft = (recipe_file.parent / settings["base_draft"]).resolve(
+                strict=True
+            )
     trainable = settings.get("trainable", "all")
-    if trainable not in {"all", "heads"}:
-        raise ValueError("trainable must be all or heads")
     return profile, base_draft, settings, trainable
 
 

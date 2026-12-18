@@ -57,7 +57,12 @@ def verified_completion(call, prompt, tokenizer):
         raise ValueError(
             "The captured target or template differs from the training profile."
         )
-    if not prompt or call.get("original_input_ids") != prompt:
+    recorded = call.get("original_input_ids")
+    if (
+        not prompt
+        or recorded != prompt
+        or not all(type(token) is int for token in recorded)
+    ):
         raise ValueError("The recorded prompt tokens differ from the training prompt.")
     ids = evidence["ids"]
     if any(token >= len(tokenizer) for token in ids):

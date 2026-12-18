@@ -77,7 +77,13 @@ environment files or credential values.
    matching rollouts on each run.
    See [source formats](AGENT_TRACE_SOURCES.md), [producer setup and supported signals](AGENT_TRACE_COLLECTOR.md)
    and [HTTP capture for local model servers](AGENT_TRACE_GATEWAY.md). Save
-   the recipe and run manually or enable the interval (minutes). Keep this
+   the recipe and run manually or enable the interval (1–525,600 minutes).
+   **Model calls (JSON / JSONL)** accepts an optional [field map](AGENT_TRACE_SOURCES.md#map-your-own-model-calls)
+   for each source. Open **Batch settings** to set [update and validation
+   limits, context, anchors, accumulation, learning rate, weights and device](AGENT_TRACE_QUICKSTART.md#batch-settings).
+   Blank fields inherit recipe defaults. Switching recipes clears overrides.
+   Choose **Save schedule** before running; manual and recurring runs share
+   those settings. Reset to recipe defaults and save to remove overrides. Keep this
    server running for recurring batches; closing the browser is fine. See
    [background service setup](recipes/agent-trace-workspace-service.md).
    `tiny-cpu` needs no network or model downloads. It validates the pipeline

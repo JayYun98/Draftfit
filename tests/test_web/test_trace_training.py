@@ -298,3 +298,73 @@ def test_workspace_trains_and_reuses_through_the_application_module(
         assert reused["status"] == "unchanged"
         assert reused["checkpoint"] == first["checkpoint"]
         assert reused["metrics"] == first["metrics"]
+        options = {
+            "trainable": "heads",
+            "accumulation_steps": 3,
+            "learning_rate": 0.0002,
+        }
+        client.put(
+            API + "/schedule", json={"recipe": "tiny-cpu", "options": options}
+        ).raise_for_status()
+        changed = run(client)
+        assert changed["status"] == "succeeded", changed
+        assert changed["checkpoint"] != first["checkpoint"]
+        record = json.loads(
+            (Path(changed["output"]).parent / "result.json").read_text()
+        )
+        assert {k: record["training"][k] for k in options} == options
+
+
+def test_custom_source_and_batch_settings_survive_restart(tmp_path):
+    source = tmp_path / "source.jsonl"
+    source.touch()
+    mapping = {"messages": "request.messages", "response": "result"}
+    state = tmp_path / "private"
+    config = {
+        "recipe": "qwen3-4b-dspark-native",
+        "base_draft": "base",
+        "options": {
+            "accumulation_steps": 2,
+            "learning_rate": 0.00005,
+            "max_length": 2048,
+        },
+    }
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.json").write_text("{}")
+    (base / "model.safetensors").touch()
+    with TestClient(create_app(tmp_path, state)) as client:
+        login(client)
+        item = dict(kind="calls", path=str(source), field_map=mapping)
+        for invalid in [
+            dict(item, kind="otel"),
+            dict(item, field_map={"source": "bad"}),
+        ]:
+            assert client.post(API + "/sources", json=invalid).status_code == 400
+        client.post(API + "/sources", json=item).raise_for_status()
+        assert (
+            client.post(API + "/sources", json=dict(item, field_map={})).status_code
+            == 400
+        )
+        client.put(API + "/schedule", json=config).raise_for_status()
+        for bad in (
+            {"max_length": 4097},
+            {"max_steps": True},
+            {"accumulation_steps": 0},
+            {"device": "cpu"},
+        ):
+            assert (
+                client.put(
+                    API + "/schedule", json=dict(config, options=bad)
+                ).status_code
+                == 400
+            )
+    with TestClient(create_app(tmp_path, state)) as client:
+        login(client)
+        snapshot = client.get(API).json()
+        assert snapshot["sources"][0]["field_map"] == mapping
+        assert snapshot["schedule"]["options"] == config["options"]
+        client.put(
+            API + "/schedule", json={k: v for k, v in config.items() if k != "options"}
+        ).raise_for_status()
+        assert not client.get(API).json()["schedule"].get("options")

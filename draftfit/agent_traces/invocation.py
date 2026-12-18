@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Literal, TypeAlias, TypedDict
 
 SourceKind: TypeAlias = Literal[
-    "codex", "claude", "pi", "transcript", "hermes", "langfuse", "otel"
+    "codex", "claude", "pi", "transcript", "hermes", "langfuse", "otel", "calls"
 ]
 Role: TypeAlias = Literal["system", "developer", "user", "assistant", "tool"]
 Fidelity: TypeAlias = Literal["observed", "reconstructed"]
@@ -127,7 +127,11 @@ def skip(line, reason):
 
 
 def identifier(value):
-    if not isinstance(value, (str, int)) or isinstance(value, bool) or not str(value):
+    if (
+        not isinstance(value, (str, int))
+        or isinstance(value, bool)
+        or not str(value).strip()
+    ):
         raise ValueError("missing identifier")
     return str(value)
 

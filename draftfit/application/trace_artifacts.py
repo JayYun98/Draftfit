@@ -44,9 +44,13 @@ def _export(receipt, name):
         and training.get("device") == "mps"
         and training.get("profile") != "tiny-cpu"
     ):
-        from draftfit.training.dspark_updates import check_head_update
+        from draftfit.training.dspark_updates import HEAD_LR, check_head_update
 
-        check_head_update(directory.parent, training["metrics"]["optimizer_steps"])
+        check_head_update(
+            directory.parent,
+            training["metrics"]["optimizer_steps"],
+            training.get("learning_rate", HEAD_LR),
+        )
     return directory, expected
 
 

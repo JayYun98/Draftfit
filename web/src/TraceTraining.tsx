@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { TraceDelivery, type Delivery } from "./TraceDelivery";
 import { TraceGateways } from "./TraceGateways";
+import { TraceOptions, type BatchOptions } from "./TraceOptions";
 import { api } from "./api";
 
-const sourceKinds = { codex: "Codex", claude: "Claude", pi: "Pi", hermes: "Hermes", transcript: "Message transcript", langfuse: "Langfuse", otel: "OpenTelemetry" };
-type Recipe = { name: string; description: string; requires_base_draft: boolean };
+const sourceKinds = { codex: "Codex", claude: "Claude", pi: "Pi", hermes: "Hermes", transcript: "Message transcript", langfuse: "Langfuse", otel: "OpenTelemetry", calls: "Model calls (JSON / JSONL)" };
+type Recipe = { name: string; description: string; requires_base_draft: boolean; defaults?: BatchOptions };
 type Kind = keyof typeof sourceKinds;
-type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null };
+type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null; options?: BatchOptions };
 type Run = Delivery & { id: string; status: string; started_at: number | null; finished_at: number | null;
     error: string | null; call_count: number | null; output: unknown; checkpoint?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
 type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; contributor?: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
@@ -30,6 +31,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
     const [managed, setManaged] = useState(false);
     const supportsManaged = kind === "otel" || kind === "langfuse";
     const [path, setPath] = useState("");
+    const [fieldMap, setFieldMap] = useState("");
     const [contributor, setContributor] = useState("");
     const [watch, setWatch] = useState(false);
     const projectWatch = kind === "codex" && watch;
@@ -73,17 +75,30 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                 )}</ul> : <p>No sources yet. Add a local trace path to get started.</p>}
                 <form onSubmit={e => { e.preventDefault(); void change(async () => {
                     const source = projectWatch ? {kind, project_cwd: path.trim(), recent_sessions: 4} : managed ? { kind, managed: true } : { kind, path: path.trim() };
-                    await api(root + "/sources", contributor ? {...source, contributor} : source);
+                    let fields = {};
+                    if (kind === "calls" && fieldMap.trim()) {
+                        try {
+                            const map = JSON.parse(fieldMap);
+                            if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error();
+                            fields = {field_map: map};
+                        } catch { throw new Error("Enter a JSON object of field paths or leave the map blank."); }
+                    }
+                    await api(root + "/sources", {...source, ...fields, ...(contributor ? {contributor} : {})});
+                    setFieldMap("");
                     setPath(""); setContributor("");
                 }); }}><div className="form-grid">
                     {kind === "codex" && <label className="trace-toggle"><input type="checkbox" checked={watch}
                         onChange={e => { setWatch(e.target.checked); setPath(""); }} />Watch recent sessions for a project</label>}
-                    <label>Source type<select value={kind} disabled={busy} onChange={e => { setKind(e.target.value as Kind); setManaged(false); }}>
+                    <label>Source type<select value={kind} disabled={busy} onChange={e => { setKind(e.target.value as Kind); setManaged(false); setFieldMap(""); }}>
                         {Object.entries(sourceKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
                     {supportsManaged && <label>Connection<select value={managed ? "managed" : "local"} disabled={busy}
                         onChange={e => setManaged(e.target.value === "managed")}>
                         <option value="local">Local file or folder</option><option value="managed">Managed connection</option></select></label>}
                     {managed ? <div className="full"><ConnectionSetup kind={kind} /></div> : <label>{projectWatch ? "Project directory" : "Local trace path"}<input required value={path} disabled={busy} onChange={e => setPath(e.target.value)} /></label>}
+                    {kind === "calls" && <div className="full"><label>Field map (optional)
+                        <textarea rows={3} disabled={busy} value={fieldMap} onChange={e => setFieldMap(e.target.value)}
+                            aria-describedby="trace-map-help" placeholder={'{"session_id":"session","call_id":"id","messages":"request.messages","response":"answer"}'} />
+                    </label><small id="trace-map-help">One call per record. Map session_id, call_id, messages and response to JSON paths when names differ.</small></div>}
                     <label>Contributor ID (optional)<input value={contributor} disabled={busy} maxLength={64} pattern="[A-Za-z0-9_.\-]+" aria-describedby="contributor-help" onChange={e => setContributor(e.target.value)} /></label>
                     <p id="contributor-help" className="muted">For team training, give each person a separate folder and a stable ID. This keeps identical session IDs apart.</p>
                 </div>
@@ -96,19 +111,21 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                 <p>{data.schedule.enabled ? `Next run: ${time(data.next_run_at)}` : "Automatic runs are off."}</p>
                 <form onSubmit={e => { e.preventDefault(); void change(async () => {
                     const { enabled, interval_minutes, recipe } = schedule;
-                    await api(root + "/schedule", { enabled, interval_minutes, recipe: recipe.trim(), ...(recipeInfo?.requires_base_draft ? { base_draft: schedule.base_draft?.trim() } : {}) }, "PUT"); setDraft(null);
+                    await api(root + "/schedule", { enabled, interval_minutes, recipe: recipe.trim(), ...(schedule.options && Object.keys(schedule.options).length ? {options: schedule.options} : {}), ...(recipeInfo?.requires_base_draft ? { base_draft: schedule.base_draft?.trim() } : {}) }, "PUT"); setDraft(null);
                 }); }}>
                     <label className="trace-toggle"><input type="checkbox" checked={schedule.enabled} disabled={busy || (!schedule.enabled && (!allowExecution || !data.sources.length))}
                         onChange={e => setDraft({ ...schedule, enabled: e.target.checked })} />Enable automatic runs</label>
                     <div className="form-grid"><label>Interval (minutes)<input type="number" min="1" max="525600" step="1" required disabled={busy}
                         value={schedule.interval_minutes || ""} onChange={e => setDraft({ ...schedule, interval_minutes: Number(e.target.value) })} /></label>
-                    <div><label>Training recipe<select required aria-describedby="trace-recipe-description" value={schedule.recipe} disabled={busy} onChange={e => setDraft({ ...schedule, recipe: e.target.value })}>
+                    <div><label>Training recipe<select required aria-describedby="trace-recipe-description" value={schedule.recipe} disabled={busy} onChange={e => setDraft({ ...schedule, recipe: e.target.value, options: {} })}>
                         <option value="">Choose a recipe</option>
                         {[...new Set([...data.recipes.map(r => r.name), data.schedule.recipe].filter(Boolean))].map(recipe =>
                             <option key={recipe} value={recipe}>{recipe}</option>)}</select></label>
-                        <small id="trace-recipe-description">{recipeInfo?.description ?? "Choose the recipe for manual and scheduled runs."}</small></div></div>
+                        <small id="trace-recipe-description">{recipeInfo?.defaults && "Recipe defaults: "}{recipeInfo?.description ?? "Choose the recipe for manual and scheduled runs."}</small></div></div>
                     {recipeInfo?.requires_base_draft && <label>Base draft checkpoint directory<input required
                         value={schedule.base_draft ?? ""} onChange={e => setDraft({ ...schedule, base_draft: e.target.value })} /></label>}
+                    {recipeInfo?.defaults && <TraceOptions key={recipeInfo.name} defaults={recipeInfo.defaults}
+                        values={schedule.options ?? {}} disabled={busy} onChange={options => setDraft({...schedule, options})} />}
                     <button className="button secondary" disabled={busy || !draft || !schedule.recipe.trim()}>Save schedule</button></form>
             </section>
             <section className="card"><div className="trace-heading"><h2>Run history</h2>

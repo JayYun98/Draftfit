@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TraceTraining } from "./TraceTraining";
 
@@ -123,4 +123,39 @@ it("uses server recipe metadata for the description, checkpoint field and saved 
         method: "PUT", body: JSON.stringify({ enabled: false, interval_minutes: 15, recipe: extra.name, base_draft: "base" }),
     }));
     await screen.findByText(recipes[0].description);
+});
+
+it("corrects a call map, saves typed overrides and restores recipe defaults", async () => {
+    const sources: object[] = [];
+    let schedule = { enabled: false, interval_minutes: 30, recipe: "tiny-cpu", options: {} };
+    const defaults = { device: "cpu", trainable: "all", accumulation_steps: 1 };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/sources")) sources.push({ id: "1", ...JSON.parse(String(init?.body)) });
+        if (url.endsWith("/schedule")) schedule = JSON.parse(String(init?.body));
+        return Response.json({ recipes: [{ ...recipes[0], defaults }], schedule, sources, runs: [], next_run_at: null });
+    });
+    render(<TraceTraining allowExecution />);
+    const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    await screen.findByLabelText("Source type");
+    change("Source type", "calls");
+    change("Local trace path", "./calls.jsonl");
+    change("Field map (optional)", "[]");
+    click("Add source");
+    await screen.findByText(/Enter a JSON object/);
+    expect(sources).toHaveLength(0);
+    change("Field map (optional)", '{"messages":"input.prompt"}');
+    click("Add source");
+    await screen.findByText("./calls.jsonl");
+    expect(sources[0]).toMatchObject({ kind: "calls", field_map: { messages: "input.prompt" } });
+    fireEvent.click(screen.getByText("Batch settings"));
+    change("Windows per update", "3");
+    change("Learning rate", "0.0002");
+    change("Trainable weights", "heads");
+    click("Save schedule");
+    await waitFor(() => expect(schedule.options).toEqual({ accumulation_steps: 3, learning_rate: 0.0002, trainable: "heads" }));
+    await screen.findByText(/3 customized/);
+    click("Reset to recipe defaults");
+    click("Save schedule");
+    await waitFor(() => expect(schedule).not.toHaveProperty("options"));
 });

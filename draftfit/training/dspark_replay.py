@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Protocol
 
@@ -102,6 +103,8 @@ def _production_models(device):
 
 def _device(profile, settings):
     device = settings.get("device", "cpu" if profile == "tiny-cpu" else "auto")
+    if device == "auto" and profile == "tiny-cpu":
+        return "cpu"
     if device == "auto":
         device = (
             "cuda"
@@ -182,7 +185,7 @@ def _models(profile, device, base_draft, settings):
     return teacher, tokenizer, draft, capture, wrapper
 
 
-def _optimizer(draft, trainable, profile):
+def _optimizer(draft, trainable, learning_rate):
     # AdamW keeps moments in parameter dtype. Preserve sub-BF16 updates.
     if trainable == "heads":
         for head in train_heads_only(draft):
@@ -190,27 +193,26 @@ def _optimizer(draft, trainable, profile):
     else:
         draft.float()
     trainable_params = [p for p in draft.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(
-        trainable_params, lr=1e-3 if profile == "tiny-cpu" else HEAD_LR
-    )
+    optimizer = torch.optim.AdamW(trainable_params, lr=learning_rate)
     return optimizer, trainable_params
 
 
 class _ReplayBackend(FSDPTrainingBackend):
-    """Unwrapped single-device AdamW for one optimizer step per window."""
+    """Clear gradients once, immediately before the first backward in an update."""
 
     def __init__(self, wrapper, optimizer, parameters):
         super().__init__(ParallelConfig())
         self.prepare_model(wrapper, wrap=False)
         self.set_optimizer(optimizer)
         self.parameters = parameters
+        self.start_update = True
 
     def backward(self, loss, *, is_boundary=True):
         if not torch.isfinite(loss):
             raise ValueError("nonfinite DSpark loss")
-        if not is_boundary:
-            raise ValueError("Local replay expects one optimizer step per window.")
-        self.optimizer.zero_grad(set_to_none=True)
+        if self.start_update:
+            self.optimizer.zero_grad(set_to_none=True)
+        self.start_update = is_boundary
         super().backward(loss, is_boundary=is_boundary)
 
     def step(self):
@@ -262,27 +264,42 @@ class _Step:
         return float(loss.detach())
 
 
+def _samples(groups):
+    for i, windows in enumerate(groups):
+        count = 0
+        for count, window in enumerate(windows, 1):
+            yield i, count - 1, window
+        if not count:
+            raise ValueError(f"Empty window group for sample {i}.")
+
+
 def _fit(groups: WindowGroups, tokenizer, limit, caps, draft, step):
     metrics = {}
     for name in ("train", "eval"):
         train = name == "train"
         draft.train(train)
-        losses = []
-        step_count = 0
-        for i, windows in enumerate(groups(name, tokenizer, limit, caps[name])):
-            window_losses = [
-                step.loss(window, draft.device, train, f"{name}:{i}:{j}")
-                for j, window in enumerate(windows)
-            ]
-            if not window_losses:
-                raise ValueError(f"Empty window group for {name} sample {i}.")
-            step_count += len(window_losses)
-            losses.append(sum(window_losses) / len(window_losses))
-        if not losses:
+        samples = _samples(groups(name, tokenizer, limit, caps[name]))
+        size = step.core.accumulation_steps if train else 1
+        totals, counts = [], []
+        # Buffer only token windows. A short tail needs its actual denominator.
+        while batch := list(islice(samples, size)):
+            if train and len(batch) != size:
+                step.core = TrainerCore(
+                    step.core.strategy, step.core.backend, accumulation_steps=len(batch)
+                )
+            for i, j, window in batch:
+                if not j:
+                    totals.append(0.0)
+                    counts.append(0)
+                totals[i] += step.loss(window, draft.device, train, f"{name}:{i}:{j}")
+                counts[i] += 1
+        if not counts:
             raise ValueError(f"No samples in the {name} partition.")
-        metrics[name + "_windows"] = step_count
-        metrics[name + "_samples"] = len(losses)
-        metrics[name + "_loss"] = sum(losses) / len(losses)
+        metrics[name + "_windows"] = sum(counts)
+        metrics[name + "_samples"] = len(counts)
+        metrics[name + "_loss"] = sum(x / n for x, n in zip(totals, counts)) / len(
+            counts
+        )
     metrics["optimizer_steps"] = step.updates
     return metrics
 
@@ -308,7 +325,7 @@ def fit_windows(
     settings: dict,
     trainable: str,
 ) -> dict:
-    """Capture frozen target features, step per window, and export both drafts.
+    """Capture frozen target features, accumulate windows, and export both drafts.
 
     Average windows within each sample before averaging samples. The caller
     owns publication of the staging directory and any source-specific metadata.
@@ -317,6 +334,10 @@ def fit_windows(
         raise ValueError("Unknown DSpark replay profile.")
     if trainable not in {"all", "heads"}:
         raise ValueError("trainable must be all or heads")
+    accumulation = settings.get("accumulation_steps", 1)
+    if type(accumulation) is not int or not 1 <= accumulation <= 256:
+        raise ValueError("accumulation_steps must be between 1 and 256")
+    rate = settings.get("learning_rate", 1e-3 if profile == "tiny-cpu" else HEAD_LR)
     device = _device(profile, settings)
     teacher, tokenizer, draft, capture, wrapper = _models(
         profile, device, base_draft, settings
@@ -326,8 +347,9 @@ def fit_windows(
         raise ValueError("max_length must allow at least four tokens")
     if profile != "tiny-cpu" and settings.get("max_length", limit) > limit:
         raise ValueError("The replay budget exceeds the draft context length.")
+    max_steps = settings.get("max_steps")
     caps = {
-        "train": settings.get("max_steps"),
+        "train": max_steps * accumulation if max_steps is not None else None,
         "eval": settings.get("max_eval_steps", settings.get("max_steps")),
     }
     if profile != "tiny-cpu":
@@ -336,19 +358,24 @@ def fit_windows(
     if profile == "tiny-cpu":
         teacher.save_pretrained(staged / "target")
         tokenizer.save_pretrained(staged / "target")
-    optimizer, trainable_params = _optimizer(draft, trainable, profile)
+    optimizer, trainable_params = _optimizer(draft, trainable, rate)
     backend = _ReplayBackend(wrapper, optimizer, trainable_params)
-    step = _Step(capture, TrainerCore(build_step(wrapper), backend))
+    step = _Step(
+        capture,
+        TrainerCore(build_step(wrapper), backend, accumulation_steps=accumulation),
+    )
     metrics = _fit(groups, tokenizer, limit, caps, draft, step)
     save_hf_draft(draft.to(dtype=teacher.dtype), staged / "checkpoint", verify=True)
     if device == "mps" and profile != "tiny-cpu":
-        check_head_update(staged, step.updates)
+        check_head_update(staged, step.updates, rate)
     return {
         "metrics": metrics,
         "max_length": limit,
         "device": device,
         "dtype": str(teacher.dtype),
-        "max_steps": caps["train"],
+        "max_steps": max_steps,
+        "accumulation_steps": accumulation,
+        "learning_rate": rate,
         "max_eval_steps": caps["eval"],
         "num_anchors": wrapper.num_anchors,
         "trainable": trainable,

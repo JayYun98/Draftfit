@@ -38,6 +38,22 @@ start runs one overdue batch after local execution has been enabled. Active
 jobs take precedence over a due batch. Removing the last source disables the
 schedule. Removing a source does not delete its input or old checkpoints.
 
+## Batch controls and portable input
+
+- CLI and workspace schedules share named recipes and optional overrides.
+  Preserve the defaults and record resolved settings. A changed effective
+  training setting must invalidate reuse, without reassigning sessions.
+- One window is resident per forward pass. Accumulate gradients across
+  windows using TrainerCore. Normalize the last partial update by its
+  actual size. Cap optimizer updates and validation windows separately.
+- Import a completed model call from JSON or JSONL with a declarative field
+  map. Check values before snapshotting. Preserve call identities, tool and
+  reasoning context and captured tokens. A field map cannot assert native
+  agreement, change contributor ownership or execute code.
+- Generate a revision-bound AST comparison and measured line, branch and
+  combined coverage tables. Require all three values above 80% for both
+  the adapter and expanded product inventory. Fail on missing measurements.
+
 ## Verification
 
 - [Installed client and team replay](../reports/agent-trace-local-serving.md) covers five real local clients, scoped file reads, repeated Collector delivery, and actual MPS adaptation. See the [operator guide](../AGENT_TRACE_QUICKSTART.md).

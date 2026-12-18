@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -9,7 +10,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.trace_dependencies import ROOT, sources
+from scripts.trace_dependencies import commit, measure, sources
+from scripts.trace_validation import coverage_table, dependency_table
 
 SHARED = (
     "tests.test_trace_layering",
@@ -37,38 +39,7 @@ SHARED = (
 )
 
 
-def check(report, inventory):
-    missing = inventory.difference(report)
-    if missing:
-        raise SystemExit(f"Missing files from coverage: {sorted(missing)}")
-    failed = []
-    for label, names in (
-        ("agent_traces", [p for p in inventory if p.startswith(ROOT + "/")]),
-        ("including shared modules", inventory),
-    ):
-
-        def count(key):
-            return sum(report[path]["summary"][key] for path in names)
-
-        lines, branches = count("num_statements"), count("num_branches")
-        statements, taken = count("covered_lines"), count("covered_branches")
-        line_rate = statements / lines
-        combined = (statements + taken) / (lines + branches)
-        print(
-            f"{label} ({len(names)} files): lines {statements}/{lines} ({line_rate:.2%}), "
-            f"branches {taken}/{branches} ({taken/branches:.2%}), combined {combined:.2%}"
-        )
-        if min(line_rate, taken / branches, combined) <= 0.80:
-            failed.append(label)
-    if failed:
-        raise SystemExit(
-            f"Expected >80% line, branch and combined coverage: {', '.join(failed)}"
-        )
-
-
-def main():
-    root = Path(__file__).resolve().parents[1]
-    inventory = {p.as_posix() for p, _ in sources(None, root)}
+def run_tests(root, inventory):
     tests = sorted(
         "tests." + p.stem for p in (root / "tests").glob("test_agent_trace_*.py")
     )
@@ -88,16 +59,71 @@ def main():
                 [sys.executable, "-m", "coverage", *args], cwd=root, env=env, check=True
             )
 
-        run("run", "-m", "unittest", *tests, *SHARED)
+        if not tests:
+            raise ValueError("No agent trace tests discovered.")
+        run("run", "-m", "unittest", *tests, *SHARED, "tests.test_trace_validation")
         web = sorted(
             p.relative_to(root).as_posix()
             for p in (root / "tests/test_web").glob("test_trace*.py")
         )
+        if not web:
+            raise ValueError("No web trace tests discovered.")
         run("run", "-m", "pytest", "-q", *web)
         run("combine", tmp)
         report = Path(tmp) / "report.json"
         run("json", "-o", str(report), "--include=" + ",".join(sorted(inventory)))
-        check(json.loads(report.read_text())["files"], inventory)
+        return json.loads(report.read_text())["files"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base", default="HEAD", help="Commit for the before column (default: HEAD)"
+    )
+    parser.add_argument("--markdown", type=Path, help="Write a new verification report")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[1]
+    if args.markdown and args.markdown.exists():
+        parser.error("Choose a new report path.")
+    try:
+        base = commit(args.base, root)
+        head = commit("HEAD", root)
+    except ValueError as exc:
+        parser.error(str(exc))
+    candidate = dict(sources(None, root))
+    inventory = {path.as_posix() for path in candidate}
+    dirty = subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=normal"], cwd=root
+    )
+    title = f"## Trace verification\n\nBase `{base}`; candidate `{head}`"
+    if dirty:
+        title += " (including local changes)"
+    dependencies = dependency_table(
+        measure(dict(sources(base, root))), measure(candidate)
+    )
+    sections = [title, dependencies]
+    passed = False
+    try:
+        files = run_tests(root, inventory)
+        if candidate != dict(sources(None, root)) or head != commit("HEAD", root):
+            raise ValueError("Product sources changed during coverage.")
+        table, passed = coverage_table(files, inventory)
+        sections.append(table)
+    except (ValueError, KeyError, subprocess.CalledProcessError):
+        sections.append(
+            "### Test coverage\n\n**Failed:** tests or measurement incomplete. See the validation log."
+        )
+        raise
+    finally:
+        report = "\n\n".join(sections) + "\n"
+        print(report)
+        if args.markdown:
+            with args.markdown.open("x", encoding="utf-8") as output:
+                output.write(report)
+    if not passed:
+        raise SystemExit(
+            "Expected >80% line, branch and combined coverage in both scopes."
+        )
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from draftfit.agent_traces.formats import SourceKind
+from draftfit.agent_traces.formats import SourceKind, validate_field_map
 from draftfit.agent_traces.receipts import original
 from draftfit.application.trace_recipes import (
     RecipeName,
@@ -105,6 +105,7 @@ def _delivery_commands(batch, training, digest):
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: SourceKind
+    field_map: dict[str, str] | None = None
     path: str | None = Field(default=None, min_length=1)
     managed: bool = False
     contributor: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,64}$")
@@ -118,6 +119,7 @@ class Schedule(BaseModel):
     interval_minutes: int = Field(default=1440, ge=1, le=525600)
     recipe: RecipeName
     base_draft: str | None = None
+    options: dict = Field(default_factory=dict)
 
 
 class TraceTraining:
@@ -204,6 +206,10 @@ class TraceTraining:
             )
 
     def add(self, body: Source):
+        if body.field_map is not None:
+            if body.kind != "calls":
+                raise ValueError("Field mapping requires the calls source.")
+            validate_field_map(body.field_map)
         if body.project_cwd is not None:
             if body.kind != "codex" or body.path or body.managed:
                 raise ValueError(
@@ -258,12 +264,17 @@ class TraceTraining:
                         raise ValueError(
                             "This source already belongs to a different contributor."
                         )
+                    if source.get("field_map", {}) != (body.field_map or {}):
+                        raise ValueError(
+                            "Remove this source before replacing its field map."
+                        )
                     return source
             return self.store.put(
                 "trace_source",
                 {
                     "id": uuid.uuid4().hex,
                     "kind": body.kind,
+                    **({"field_map": body.field_map} if body.field_map else {}),
                     "managed": body.managed,
                     **({"contributor": body.contributor} if body.contributor else {}),
                     "path": str(path),
@@ -295,15 +306,19 @@ class TraceTraining:
     def configure(self, body: Schedule):
         with self.lock:
             data = body.model_dump(mode="json")
+            if not body.options:
+                data.pop("options")
             current = self.schedule()
-            if not body.enabled and all(
-                current.get(k) == v for k, v in data.items() if k != "enabled"
+            if (
+                not body.enabled
+                and current.get("options", {}) == body.options
+                and all(current.get(k) == v for k, v in data.items() if k != "enabled")
             ):
                 return self.store.put(
                     "trace_schedule", {**current, "enabled": False, "next_run_at": None}
                 )
-            recipe = resolve_recipe(body.recipe, body.base_draft)
-            if recipe.training_settings is not None:
+            recipe = resolve_recipe(body.recipe, body.base_draft, body.options)
+            if recipe.training_settings and "base_draft" in recipe.training_settings:
                 base = (
                     self.engine.project
                     / Path(recipe.training_settings["base_draft"]).expanduser()
@@ -367,6 +382,7 @@ class TraceTraining:
                 "recipe": config["recipe"],
                 "previous": str(previous) if previous else None,
                 "base_draft": config.get("base_draft"),
+                "options": config.get("options", {}),
             },
         )
         return self.jobs.start(

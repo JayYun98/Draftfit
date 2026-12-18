@@ -23,6 +23,12 @@ checkpoint, and this recipe requires BF16 CUDA or Apple MPS (macOS 14+).
 {"recipe": "qwen3-4b-dspark", "base_draft": "/models/qwen3-4b-dspark"}
 ```
 
+For optional [batch settings](../../docs/AGENT_TRACE_QUICKSTART.md#batch-settings)
+use the corresponding JSON keys with underscores (such as `max_steps` and
+`accumulation_steps`). Use the application CLI for named presets, selection,
+native verification and batch reuse. Map other [per-call JSON exports](../../docs/AGENT_TRACE_SOURCES.md#map-your-own-model-calls)
+at the data boundary.
+
 The returned dict contains JSON values. `checkpoint` is the absolute path of
 the candidate HF DSpark directory (`config.json` and safetensors). Use
 `DSparkDraftModel.from_pretrained(result["checkpoint"])` to reload.

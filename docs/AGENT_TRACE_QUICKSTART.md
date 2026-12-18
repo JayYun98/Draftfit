@@ -156,6 +156,43 @@ a new task measure full client time and quality separately. See the
 MPS verifier checks one token at a time. It measures agreement and proposal
 acceptance, not parallel speculative speed.
 
+### Batch settings
+
+Use **Trace training → Batch settings** in the workspace, or override only the
+values you need on `trace train`. For example, with a verified local capture:
+
+```sh
+draftfit trace train --source otel ./calls/otlp --recipe qwen3-4b-dspark-native-8k \
+  --base-draft ./base-draft --output ./tuned \
+  --max-steps 8 --max-eval-steps 2 --max-length 8192 --num-anchors 8 \
+  --accumulation-steps 4 --learning-rate 0.00005 --trainable heads --device mps
+```
+
+| Option | Meaning and defaults |
+| --- | --- |
+| `--max-steps` | Positive cap on optimizer updates. Native and heads: 16, smoke: 1, full and tiny: one entire pass. |
+| `--max-eval-steps` | Positive validation window cap. Native and heads: 4, smoke: 1, full and tiny: follow the update cap if set, otherwise all. |
+| `--max-length` | Tokens per window, at least 4. Native: 4,096 or 8,192 (these are also hard limits); heads: 512, smoke: 128, full: 4,096, tiny: 2,048. Never exceed the draft context. |
+| `--num-anchors` | Positive number of DSpark anchor positions. Native and heads: 16, smoke: 2, full: 64, tiny: 8. |
+| `--accumulation-steps` | 1–256 windows per update. Default 1. |
+| `--learning-rate` | AdamW rate, greater than zero and at most 0.001. Default 0.0001 (tiny: 0.001). |
+| `--trainable` | `heads` (Markov and confidence) or `all` (entire draft). Full and tiny default to all. The target remains frozen. |
+| `--device` | `auto` selects BF16 CUDA then MPS for Qwen; choose `cuda` or `mps` explicitly to require one. Tiny defaults to CPU and resolves auto to CPU. |
+
+This example makes up to eight updates using at most 32 training windows.
+Each window runs separately. Four gradients are averaged per update; a short
+last group uses its actual size. This controls effective batch size without
+padding calls together. It does not repeat data to reach the cap. Validation
+counts windows independently. Changing the trainable weights does not change
+the recipe's selection policy or native checks.
+
+Inspect `training` in `result.json` for resolved settings and `training.metrics`
+for actual windows and optimizer steps. Each changed batch starts from the
+chosen base; `--previous` preserves split history and allows identical work to
+be reused. It does not resume optimizer state. Use the workspace schedule to
+set the interval between batches. For other JSON layouts, see
+[map your own model calls](AGENT_TRACE_SOURCES.md#map-your-own-model-calls).
+
 ## 4. Use the exported draft
 
 ```sh

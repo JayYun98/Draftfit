@@ -110,7 +110,9 @@ def snapshot(sources, folder):
                     raise ValueError(
                         "The same trace file cannot belong to two contributors."
                     )
-                for raw in read_calls(source["kind"], path):
+                for raw in read_calls(
+                    source["kind"], path, field_map=source.get("field_map")
+                ):
                     call = scope_call(raw, contributor)
                     if ref := call.pop("session_file_ref", None):
                         pi_files.setdefault(ref, set()).add(call["session_id"])

@@ -66,14 +66,15 @@ def _fingerprint(folder, dataset, recipe, settings):
         digest.update(dataset.imported_digest.encode())
     digest.update(encode(recipe).encode())
     if settings is not None:
-        base = Path(settings["base_draft"])
         digest.update(encode(settings).encode())
-        base_digest = checkpoint_digest(base)
-        if base_digest is None:
-            raise ValueError(
-                "The base draft no longer contains config.json and model weights."
-            )
-        digest.update(base_digest.encode())
+        if "base_draft" in settings:
+            base = Path(settings["base_draft"])
+            base_digest = checkpoint_digest(base)
+            if base_digest is None:
+                raise ValueError(
+                    "The base draft no longer contains config.json and model weights."
+                )
+            digest.update(base_digest.encode())
         recipe_file = folder / "recipe.json"
         save(recipe_file, settings)
         recipe = str(recipe_file)
@@ -136,7 +137,7 @@ def run(manifest):
     folder = manifest.parent
     config = json.loads(manifest.read_text())
     recipe = config["recipe"]
-    resolved = resolve_recipe(recipe, config.get("base_draft"))
+    resolved = resolve_recipe(recipe, config.get("base_draft"), config.get("options"))
     sources = config["sources"]
     refresh_sources(sources)
     dataset = prepare_snapshot(

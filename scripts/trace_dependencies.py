@@ -31,14 +31,30 @@ OWNERS = (
 )
 
 
+def commit(revision, root=Path(".")):
+    """Resolve to a commit, never pass a user-supplied option to ls-tree/show."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"],
+        cwd=root,
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode:
+        raise ValueError("Missing comparison revision. Fetch the base commit first.")
+    return result.stdout.strip()
+
+
 def sources(revision, root=Path(".")):
     if revision is None:
         for pattern in (ROOT + "/**/*.py", *OWNERS):
             for path in sorted(root.glob(pattern)):
                 yield path.relative_to(root), path.read_text()
         return
+    revision = commit(revision, root)
     names = subprocess.check_output(
-        ["git", "ls-tree", "--name-only", "-r", revision, "draftfit"], text=True
+        ["git", "ls-tree", "--name-only", "-r", revision, "draftfit"],
+        text=True,
+        cwd=root,
     )
     for name in names.splitlines():
         path = Path(name)
@@ -47,7 +63,7 @@ def sources(revision, root=Path(".")):
         ):
             continue
         yield path, subprocess.check_output(
-            ["git", "show", f"{revision}:{name}"], text=True
+            ["git", "show", f"{revision}:{name}"], text=True, cwd=root
         )
 
 
@@ -100,8 +116,7 @@ def summarize(files):
     }
 
 
-def report(revision=None):
-    files = dict(sources(revision))
+def measure(files):
     adapters = {p: s for p, s in files.items() if p.is_relative_to(ROOT)}
     return {
         "agent_traces": summarize(adapters),
@@ -112,6 +127,10 @@ def report(revision=None):
             if any(name.split(".")[0] == "torch" for name in imports(text))
         ),
     }
+
+
+def report(revision=None):
+    return measure(dict(sources(revision)))
 
 
 if __name__ == "__main__":

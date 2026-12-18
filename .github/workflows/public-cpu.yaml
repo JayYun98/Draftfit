@@ -37,3 +37,39 @@ jobs:
           uv run --no-project --python .venv/bin/python python -I tests/packaging/check_public_install.py
       - name: Check whitespace
         run: git diff --check
+
+  trace-validation:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.18'
+      - name: Install CPU and trace validation dependencies
+        run: |
+          uv venv --python 3.12
+          uv pip sync requirements-cpu.lock requirements-trace-validation.lock --torch-backend cpu --require-hashes
+          uv pip check
+      - name: Measure AST dependencies and line and branch coverage
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
+        run: |
+          .venv/bin/python -m scripts.trace_coverage --base "$BASE" --markdown "$RUNNER_TEMP/trace-report.md"
+      - name: Include verification tables in the job summary
+        if: always()
+        run: |
+          if test -s "$RUNNER_TEMP/trace-report.md"; then
+            cat "$RUNNER_TEMP/trace-report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Trace verification incomplete. Check the installation and test logs.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

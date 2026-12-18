@@ -8,6 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import cast
 
+from .casting import cast_calls, project, validate_field_map
 from .codex import codex
 from .history import tree
 from .invocation import (
@@ -35,6 +36,7 @@ __all__ = [
     "normalize_blocks",
     "normalize_otlp",
     "normalize_records",
+    "validate_field_map",
 ]
 
 
@@ -128,6 +130,7 @@ class _Format:
 _LINES = frozenset({".jsonl"})
 _DOCUMENTS = _LINES | {".json"}
 _FORMATS: dict[SourceKind, _Format] = {
+    "calls": _Format(_DOCUMENTS, cast_calls),
     "transcript": _Format(_DOCUMENTS, _transcripts),
     "codex": _Format(_LINES, codex),
     "pi": _Format(_LINES, lambda rows, path: tree("pi", rows, path)),
@@ -140,20 +143,24 @@ EXTENSIONS = MappingProxyType({kind: fmt.extensions for kind, fmt in _FORMATS.it
 
 
 def normalize_records(
-    source: str, records: Rows, path: Path
+    source: str, records: Rows, path: Path, *, field_map: dict[str, str] | None = None
 ) -> Iterator[NormalizedCall]:
     """Dispatch located records with content-free errors; Pi uses the file location for lineage."""
     if source == "otlp":
         source = "otel"
     if source not in _FORMATS:
         raise ValueError("unsupported trace source")
+    if field_map is not None and source != "calls":
+        raise ValueError("Field mapping requires the calls source.")
+    if field_map is not None:
+        validate_field_map(field_map)
     reader = _FORMATS[cast(SourceKind, source)].read
     line = 0
 
     def located():
         nonlocal line
         for line, record in records:
-            yield line, record
+            yield line, project(record, field_map) if field_map else record
 
     try:
         yield from reader(located(), path)

@@ -4,6 +4,8 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 
+from draftfit.artifacts import unique_object
+
 from .formats import (
     EXTENSIONS,
     IncompleteCallWarning,
@@ -27,12 +29,12 @@ __all__ = [
 ]
 
 
-def _rows(path):
+def _rows(path, pairs_hook):
     with path.open("rb") as stream:
         for line, raw in enumerate(stream, 1):
             if raw.strip():
                 try:
-                    row = json.loads(raw)
+                    row = json.loads(raw, object_pairs_hook=pairs_hook)
                 except (UnicodeError, ValueError):
                     raise ValueError(f"line {line}: invalid JSON") from None
                 if not isinstance(row, dict):
@@ -40,9 +42,9 @@ def _rows(path):
                 yield line, row
 
 
-def _document(path):
+def _document(path, pairs_hook):
     # One collector envelope or session is atomic; a JSON array can contain many.
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(object_pairs_hook=pairs_hook)
     with path.open(encoding="utf-8-sig") as stream:
         buffer = ""
 
@@ -57,7 +59,7 @@ def _document(path):
 
         nonblank()
         if not buffer.startswith("["):
-            record = json.loads(buffer + stream.read())
+            record = decoder.decode(buffer + stream.read())
             if not isinstance(record, dict):
                 raise ValueError("expected an object")
             yield 1, record
@@ -94,8 +96,11 @@ def _document(path):
             raise ValueError("invalid JSON document")
 
 
-def read_calls(source: str, path: Path) -> Iterator[NormalizedCall]:
+def read_calls(
+    source: str, path: Path, *, field_map: dict[str, str] | None = None
+) -> Iterator[NormalizedCall]:
     """Yield normalized calls. Warn on incomplete pairs; never echo malformed records."""
     path = Path(path)
-    records = _document(path) if path.suffix.lower() == ".json" else _rows(path)
-    yield from normalize_records(source, records, path)
+    reader = _document if path.suffix.lower() == ".json" else _rows
+    records = reader(path, unique_object if source == "calls" else None)
+    yield from normalize_records(source, records, path, field_map=field_map)

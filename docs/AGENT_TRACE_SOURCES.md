@@ -11,6 +11,7 @@ calls are suitable for committing.
 | Claude Code | `.jsonl` | The session transcript in the intended `~/.claude/projects/<project>/` directory. UUID parents select the branch. Adjacent fragments of one assistant message ID form one response. |
 | Pi | `.jsonl` | A [Pi session](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/session.md) under `~/.pi/agent/sessions/`. Keep the header and the ancestors of each entry. |
 | Message transcript | `.json`, `.jsonl` | An ordered `messages` array with a stable `session_id` and optional `trace_id`. Each assistant text reply yields one row with exactly its preceding history. |
+| Model calls (`calls`) | `.json`, `.jsonl` | One independent input and response per record. Map nested keys without writing an adapter. |
 | Hermes | `.json`, `.jsonl` | Run `hermes sessions export --session-id "$SESSION_ID" "$PRIVATE_SPOOL/hermes.jsonl"`. Supports session objects containing `messages` and completed [ShareGPT trajectories](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/developer-guide/trajectory-format.md). Trajectory markup stays as recorded text. |
 | Langfuse | `.json`, `.jsonl` | Generation observation snapshots from the sync command below, a v2 API page with `data`, or one generation per line. Input must include messages; output must include an assistant reply. |
 | OpenTelemetry (`otel`) | `.json`, `.jsonl` | OTLP/HTTP JSON spans or logs with paired GenAI input and output messages, including OpenCode captures. Select the receiver's `otlp/` spool or the uncompressed JSON output of the [Collector file exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/fileexporter). |
@@ -24,6 +25,56 @@ the import kind. Spans keep start time, logs keep event time. Timestamps
 order calls within a session, with IDs as tie breakers. They never link
 otherwise unrelated requests. Missing clocks cannot establish chronology.
 An OTLP count alone is not evidence of token fidelity.
+
+## Map your own model calls
+
+Choose **Model calls (JSON / JSONL)** in the workspace or use `--source calls`.
+Each JSON object represents **one completed model invocation**. Supply the entire
+prompt as seen on that call, including earlier turns, tool results and the
+post-compaction history. The current reply is the only supervised portion.
+
+Try this in an empty private folder:
+
+```sh
+cat > calls.jsonl <<'DATA'
+{"conversation":0,"id":1,"input":{"prompt":"Read A."},"result":"A is empty."}
+{"conversation":1,"id":1,"input":{"prompt":"Read B."},"result":"B is empty."}
+{"conversation":2,"id":1,"input":{"prompt":"Read C."},"result":"C is empty."}
+DATA
+cat > fields.json <<'MAP'
+{"session_id":"conversation","call_id":"id","messages":"input.prompt","response":"result"}
+MAP
+draftfit trace inspect --source calls calls.jsonl --field-map fields.json
+draftfit trace train --source calls calls.jsonl --field-map fields.json \
+  --recipe tiny-cpu --accumulation-steps 2 --output ./demo
+```
+
+JSON files may contain one object or an array. Use one object per line in JSONL.
+The map reads **destination → input path**. Dots traverse nested objects only;
+there are no expressions or array indexes. Unmapped fields keep their canonical
+names; omit the map entirely for canonical input. A mapped path must exist on
+each record. In the CLI one map applies to all `calls` inputs, including
+`--member alice calls PATH`. The workspace saves a separate map per source.
+Keep map files outside watched directories.
+
+| Destination | Accepted value |
+| --- | --- |
+| `session_id`, `call_id` | Required, stable string or integer (including 0). Integers become strings; booleans are invalid. Call IDs must distinguish attempts within a session. |
+| `trace_id`, `parent_session_id` | Optional identifiers. Trace defaults to session. Parent links keep related sessions in the same split. |
+| `messages` | Required nonempty list of role messages or a single user string. Include the tool call ID for tool results. |
+| `response` | Required assistant message or a single assistant string. Function and custom tool calls and `reasoning_content` can be part of assistant messages. |
+| `tools`, `model`, `chat_template`, `chat_template_kwargs` | Optional tool definition list, model and template strings, and template arguments object. |
+| `original_input_ids`, `native_completion` | Optional prompt IDs and typed completion evidence. Native recipes still verify the pinned model, rendered prompt, template digest, revision, decoded reply and stop token. |
+| `status`, `completed`, `partial`, `finish_reason`, `stop_reason` | Indicators of incomplete calls. Exclude failed, partial or truncated generations; check warnings before training. |
+
+Mapping does not turn text into native token evidence. For token-only logs use
+[invocations](AGENT_TRACE_REPLAY_EXPORT.md#native-invocation-jsonl). A stream of
+deltas, a session tree or separately recorded request and response events needs
+a reader that reconstructs complete calls. Add its name to `SourceKind`, implement
+a reader yielding `NormalizedCall` via `make_call`, register its extensions and
+reader in `_FORMATS`, then add a workspace label and fixtures for identity,
+history, masks and malformed input. The trainer, inference engine and exporter
+consume the existing contract. See [casting tests](../tests/test_agent_trace_casting.py).
 
 ## Split one message trace into training examples
 

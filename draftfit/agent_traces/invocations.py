@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from draftfit.artifacts import encode, save
+from draftfit.artifacts import encode, save, unique_object
 
 from .tokenization import Replay
 
@@ -16,15 +16,8 @@ _ID_FIELDS = ("root_id", "session_id", "invocation_id", "attempt_id", "request_i
 _FILES = {"train": "train.jsonl", "dev": "eval.jsonl", "test": "test.jsonl"}
 
 
-def _object(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("Ambiguous duplicate JSON key.")
-    return result
-
-
 def _record(data):
-    obj = json.loads(data, object_pairs_hook=_object)
+    obj = json.loads(data, object_pairs_hook=unique_object)
     if not isinstance(obj, dict):
         raise ValueError("Expected a JSON object.")
     return obj

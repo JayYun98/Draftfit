@@ -16,6 +16,14 @@ from typing import Any, Iterable, Mapping
 _MAX_HASH_BYTES = 8 * 1024 * 1024
 
 
+def unique_object(pairs):
+    """Reject duplicate keys at any depth when decoding an identity or mapping."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Ambiguous duplicate JSON key.")
+    return result
+
+
 def encode(value):
     return json.dumps(
         value,

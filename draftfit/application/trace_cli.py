@@ -7,20 +7,31 @@ import json
 import os
 from pathlib import Path
 
-from draftfit.agent_traces.formats import EXTENSIONS
+from draftfit.agent_traces.formats import EXTENSIONS, validate_field_map
 from draftfit.application.trace_recipes import (
     NATIVE_BUDGETS,
+    BatchOptions,
     RecipeName,
     resolve_recipe,
 )
 from draftfit.application.trace_serving import add_serving_commands
-from draftfit.artifacts import encode, save
+from draftfit.artifacts import encode, save, unique_object
 
 
 def _sources(args):
     from draftfit.agent_traces.team import team_sources
 
+    field_map = None
+    if args.field_map:
+        field_map = json.loads(
+            args.field_map.read_text(encoding="utf-8"), object_pairs_hook=unique_object
+        )
+        validate_field_map(field_map)
     if args.team:
+        if field_map is not None:
+            raise ValueError(
+                "Field mapping requires --source calls or --member ID calls."
+            )
         if args.member or args.source:
             raise ValueError("Use --team alone or select individual sources.")
         return team_sources(args.team)
@@ -38,6 +49,10 @@ def _sources(args):
                 contributor=contributor,
             )
         )
+        if field_map is not None and kind == "calls":
+            sources[-1]["field_map"] = field_map
+    if field_map is not None and not any("field_map" in s for s in sources):
+        raise ValueError("Field mapping requires --source calls or --member ID calls.")
     return sources
 
 
@@ -59,7 +74,12 @@ def _train(args):
         if args.base_draft
         else None
     )
-    resolve_recipe(args.recipe, base)
+    options = {
+        key: value
+        for key, value in vars(args).items()
+        if key in BatchOptions.__annotations__ and value is not None
+    }
+    resolve_recipe(args.recipe, base, options)
     output = args.output.expanduser().resolve()
     previous = (
         (args.previous / "result.json").resolve(strict=True) if args.previous else None
@@ -75,6 +95,7 @@ def _train(args):
             sources=sources,
             recipe=args.recipe,
             base_draft=base,
+            options=options,
             previous=str(previous) if previous else None,
         ),
     )
@@ -159,8 +180,40 @@ def _data_commands(actions):
         type=Path,
         help="Previous batch directory for split history and reuse",
     )
+    limits = train.add_argument_group("Override recipe defaults for this batch")
+    limits.add_argument("--max-steps", type=int, help="Maximum optimizer updates")
+    limits.add_argument("--max-eval-steps", type=int, help="Maximum validation windows")
+    limits.add_argument(
+        "--max-length",
+        type=int,
+        help="Tokens per window; native calls must fit in full",
+    )
+    limits.add_argument(
+        "--num-anchors", type=int, help="DSpark anchor positions per window"
+    )
+    limits.add_argument(
+        "--accumulation-steps",
+        type=int,
+        help="Windows per optimizer update (1–256; default 1)",
+    )
+    limits.add_argument("--learning-rate", type=float, help="AdamW learning rate")
+    limits.add_argument(
+        "--trainable",
+        choices=("heads", "all"),
+        help="Update two heads or the full draft",
+    )
+    limits.add_argument(
+        "--device",
+        choices=("auto", "cuda", "mps", "cpu"),
+        help="CPU only supports tiny-cpu",
+    )
     train.set_defaults(run=_train)
     for command in (inspect, train):
+        command.add_argument(
+            "--field-map",
+            type=Path,
+            help="JSON object mapping calls fields to source paths, e.g. messages to request.messages",
+        )
         command.add_argument(
             "--team",
             type=Path,

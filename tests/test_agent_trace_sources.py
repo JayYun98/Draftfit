@@ -653,6 +653,7 @@ class SourceTests(unittest.TestCase):
                 "claude": lines,
                 "pi": lines,
                 "transcript": docs,
+                "calls": docs,
                 "hermes": docs,
                 "langfuse": docs,
                 "otel": docs,
