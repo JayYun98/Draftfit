@@ -5,6 +5,8 @@ from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from typing import Literal, TypeAlias, TypedDict
 
+from draftfit.artifacts import encode
+
 SourceKind: TypeAlias = Literal[
     "codex", "claude", "pi", "transcript", "hermes", "langfuse", "otel", "calls"
 ]
@@ -197,7 +199,7 @@ def messages_for(raw, *, preserve_fields=False):
                 if len(expanded) != 1 or expanded[0]["role"] != msg["role"]:
                     raise ValueError("Ambiguous block metadata")
                 for key, value in extras.items():
-                    if key in expanded[0] and expanded[0][key] != value:
+                    if key in expanded[0] and encode(expanded[0][key]) != encode(value):
                         raise ValueError("Conflicting block metadata")
                     expanded[0][key] = value
         return expanded

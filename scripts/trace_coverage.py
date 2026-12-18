@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from scripts.trace_dependencies import commit, measure, sources
-from scripts.trace_validation import coverage_table, dependency_table
+from scripts.trace_validation import coverage_table, dependency_table, structure_table
 
 SHARED = (
     "tests.test_trace_layering",
@@ -98,10 +98,12 @@ def main(argv=None):
     title = f"## Trace verification\n\nBase `{base}`; candidate `{head}`"
     if dirty:
         title += " (including local changes)"
-    dependencies = dependency_table(
-        measure(dict(sources(base, root))), measure(candidate)
-    )
-    sections = [title, dependencies]
+    before = dict(sources(base, root))
+    sections = [
+        title,
+        dependency_table(measure(before), measure(candidate)),
+        structure_table(before, candidate),
+    ]
     passed = False
     try:
         files = run_tests(root, inventory)

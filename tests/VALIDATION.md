@@ -33,7 +33,7 @@ uv pip sync --python .venv-trace/bin/python --torch-backend cpu --require-hashes
 ```
 
 The **Public CPU gate → trace-validation** job runs the same check for a PR
-using its actual base and head commits. The job summary contains both Markdown
+using its actual base and head commits. The job summary contains the Markdown
 tables. Link that summary or copy the generated tables into PR verification.
 For manual workflow runs the baseline is the previous commit. Compare a feature
 change with a specific earlier feature commit when the PR base predates the
@@ -45,6 +45,9 @@ adapter. A missing package is marked absent; a missing commit fails the command.
   [shared inventory](../scripts/trace_dependencies.py) use the same path rules
   on both sides. Counts include local imports in functions; they describe
   static imports inside each scope, not dynamic imports or runtime calls.
+- **Function structure:** largest adapter function, decision sites and counts
+  over the local review thresholds (80 lines or 15 decisions). These flag
+  code for review; see [counting rules](../docs/reports/agent-trace-local-serving.md#correctness-and-structure).
 - **Test coverage:** candidate covered/total line, branch and combined counts
   and percentages for each scope. The [runner](../scripts/trace_coverage.py)
   collects offline unit, shared, web and subprocess tests. It sums counts before

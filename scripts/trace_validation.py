@@ -1,6 +1,7 @@
 """Build review tables from static import inventories and coverage.py counts."""
 
 from scripts.trace_dependencies import ROOT
+from scripts.trace_structure import measure as structure
 
 SCOPES = {"agent_traces": "agent_traces", "expanded": "Including shared modules"}
 
@@ -31,6 +32,32 @@ def dependency_table(before, after):
         "Each edge is a distinct directed module pair within its scope. "
         "Torch importers count adapter modules importing PyTorch directly. Absent means no such modules in that revision.",
     ]
+    return "\n".join(rows)
+
+
+def structure_table(before, after):
+    rows = [
+        "### Adapter function structure",
+        "",
+        "| Revision | Functions | Longest (lines) | Over 80 lines | Most decisions | Over 15 decisions |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for version, files in (("Before", before), ("After", after)):
+        stats = structure(
+            (path.as_posix(), source)
+            for path, source in files.items()
+            if path.is_relative_to(ROOT)
+        )
+        if not stats["modules"]:
+            rows.append(f"| {version} | Absent | — | — | — | — |")
+            continue
+        length = max(stats["largest_lines"].values(), default=0)
+        decisions = max(stats["largest_decisions"].values(), default=0)
+        rows.append(
+            f"| {version} | {stats['functions']} | {length} | {stats['lines_over_80']} | "
+            f"{decisions} | {stats['decisions_over_15']} |"
+        )
+    rows += ["", "These are local review flags, not pass/fail thresholds."]
     return "\n".join(rows)
 
 

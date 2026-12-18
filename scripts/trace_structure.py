@@ -52,9 +52,13 @@ def decisions(function):
 
 
 def report(revision):
+    return measure(sources(revision))
+
+
+def measure(modules):
     functions = {}
     sizes = {}
-    for module, source in sources(revision):
+    for module, source in modules:
         sizes[module] = len(source.splitlines())
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):

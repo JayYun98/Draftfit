@@ -217,6 +217,29 @@ class CastingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read(dict(self.row, response=dict(reply, reasoning_content="other")))
 
+    def test_duplicate_tool_evidence_preserves_argument_types(self):
+        reply = dict(
+            role="assistant",
+            content=[
+                dict(type="tool_use", id="t", name="list", input={"flags": [True]})
+            ],
+            tool_calls=[
+                dict(
+                    type="function",
+                    id="t",
+                    function={"name": "list", "arguments": {"flags": [True]}},
+                )
+            ],
+        )
+        (call,) = self.read(dict(self.row, response=reply))
+        self.assertIs(
+            call["response"]["tool_calls"][0]["function"]["arguments"]["flags"][0], True
+        )
+        for untyped in (1, 1.0):
+            reply["tool_calls"][0]["function"]["arguments"]["flags"] = [untyped]
+            with self.assertRaises(ValueError):
+                self.read(dict(self.row, response=reply))
+
     def test_unknown_stop_reasons_do_not_authorize_an_update(self):
         for key in ("finish_reason", "stop_reason"):
             for reason in ("max_output_tokens", "LENGTH", 1, True, "other"):

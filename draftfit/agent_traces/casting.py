@@ -75,13 +75,17 @@ def _tool(tool: dict) -> None:
         raise ValueError("Missing tool name")
 
 
-def _message(raw: dict) -> Iterator[Message]:
+def _validate_content(raw: dict) -> None:
     content = raw.get("content")
     if isinstance(content, list):
         if not content or not all(isinstance(block, dict) for block in content):
             raise ValueError("Expected content blocks")
     elif content is not None and not isinstance(content, str):
         raise ValueError("Expected text or content blocks")
+
+
+def _message(raw: dict) -> Iterator[Message]:
+    _validate_content(raw)
     for msg in messages_for(deepcopy(raw), preserve_fields=True):
         if msg["role"] != "assistant" and any(
             k in msg for k in ("tool_calls", "reasoning_content", "reasoning_details")
@@ -107,6 +111,23 @@ def _message(raw: dict) -> Iterator[Message]:
         yield msg
 
 
+def _metadata(row: dict) -> dict:
+    if "tools" in row and not (
+        isinstance(row["tools"], list)
+        and all(isinstance(t, dict) for t in row["tools"])
+    ):
+        raise ValueError("Invalid tools")
+    for key in ("model", "chat_template"):
+        if key in row and not isinstance(row[key], str):
+            raise ValueError("Invalid text field")
+    for key in ("chat_template_kwargs", "original_input_ids", "native_completion"):
+        if key in row:
+            capture_attribute(key, row[key])
+    if "native_completion" in row and not {"original_input_ids", "model"} <= row.keys():
+        raise ValueError("Incomplete token evidence")
+    return {name: row[name] for name in _FIELDS if name in row}
+
+
 def _cast(row: dict, line: int) -> Iterator[NormalizedCall]:
     response = row["response"]
     if isinstance(response, str):
@@ -130,20 +151,6 @@ def _cast(row: dict, line: int) -> Iterator[NormalizedCall]:
     prefix = [msg for raw in messages for msg in _message(raw)]
     (reply,) = _message(response)
     session = identifier(row["session_id"])
-    if "tools" in row and not (
-        isinstance(row["tools"], list)
-        and all(isinstance(t, dict) for t in row["tools"])
-    ):
-        raise ValueError("Invalid tools")
-    for key in ("model", "chat_template"):
-        if key in row and not isinstance(row[key], str):
-            raise ValueError("Invalid text field")
-    for key in ("chat_template_kwargs", "original_input_ids", "native_completion"):
-        if key in row:
-            capture_attribute(key, row[key])
-    if "native_completion" in row and not {"original_input_ids", "model"} <= row.keys():
-        raise ValueError("Incomplete token evidence")
-    metadata = {name: row[name] for name in _FIELDS if name in row}
     for call in make_call(
         "calls",
         line,
@@ -153,7 +160,7 @@ def _cast(row: dict, line: int) -> Iterator[NormalizedCall]:
         prefix,
         reply,
         "observed",
-        metadata,
+        _metadata(row),
     ):
         if "parent_session_id" in row:
             call["parent_session_id"] = identifier(row["parent_session_id"])

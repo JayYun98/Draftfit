@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from scripts.trace_dependencies import commit, measure
-from scripts.trace_validation import coverage_table, dependency_table
+from scripts.trace_validation import coverage_table, dependency_table, structure_table
 
 
 class TraceValidationTest(unittest.TestCase):
@@ -22,6 +22,7 @@ class TraceValidationTest(unittest.TestCase):
         self.assertIn("agent_traces | Before | Absent", table)
         self.assertIn("agent_traces | After | 2 | 3 | 1 | 1 | No", table)
         self.assertIn("Including shared modules | After | 3 | 4 | 2 | 1 | No", table)
+        self.assertIn("| After | 1 | 2 | 0 | 0 | 0 |", structure_table({}, files))
         with self.assertRaisesRegex(ValueError, "revision"):
             commit("--help", Path(__file__).resolve().parents[1])
 
