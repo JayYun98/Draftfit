@@ -143,6 +143,28 @@ class TraceTraining:
                 "runs": runs,
             }
 
+    def _claim_inbox(self, kind, contributor, path):
+        """Removing a registration never transfers its spool or sync cursor."""
+        ident = "trace-owner-" + kind
+        for record in self.store.list("trace_owner"):
+            if record["id"] == ident:
+                owner = record["contributor"]
+                break
+        else:
+            # Migrate a live registration, or treat an unclaimed legacy
+            # directory with retained payloads as the original local pool.
+            owner = None if path.is_dir() and any(path.iterdir()) else contributor
+            for source in self.store.list("trace_source"):
+                if source.get("managed") and source["kind"] == kind:
+                    owner = source.get("contributor")
+                    break
+            self.store.put("trace_owner", {"id": ident, "contributor": owner})
+        if contributor != owner:
+            raise ValueError(
+                "This managed inbox belongs to a different contributor. "
+                "Use its original registration or a new workspace."
+            )
+
     def add(self, body: Source):
         if body.project_cwd is not None:
             if body.kind != "codex" or body.path or body.managed:
@@ -180,6 +202,8 @@ class TraceTraining:
                     "Choose a source separate from the workspace state directory."
                 )
         with self.lock:
+            if body.managed:
+                self._claim_inbox(body.kind, body.contributor, path)
             for source in self.store.list("trace_source"):
                 if (
                     source["kind"],
@@ -218,6 +242,11 @@ class TraceTraining:
 
     def remove(self, ident: str):
         with self.lock:
+            source = self.store.get("trace_source", ident)
+            if source.get("managed"):
+                self._claim_inbox(
+                    source["kind"], source.get("contributor"), Path(source["path"])
+                )
             self.store.delete("trace_source", ident)
             if not self.store.list("trace_source"):
                 config = self.schedule()

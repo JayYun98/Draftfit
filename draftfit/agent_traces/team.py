@@ -61,6 +61,20 @@ def team_destination(root, raw):
     return destination
 
 
+def check_member_path(path: Path, contributor):
+    """Enforce the inbox owner for a folder, a file and resolved aliases."""
+    path = path.resolve(strict=True)
+    if path.name == INBOX or (path / INBOX).is_dir():
+        raise ValueError("Use --team or register individual member folders.")
+    for parent in path.parents:
+        if parent.name == INBOX:
+            member = path.relative_to(parent).parts[0]
+            if not _MEMBER.fullmatch(member) or contributor != member:
+                raise ValueError(
+                    "Match the registered team folder with its contributor ID."
+                )
+
+
 def team_sources(root: Path):
     inbox = root.expanduser() / INBOX
     if not inbox.is_dir():

@@ -1,7 +1,9 @@
 import json
 import shlex
 import time
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from draftfit.web.server import create_app
@@ -11,6 +13,22 @@ API = "/api/trace-training"
 
 def login(client):
     client.headers["x-draftfit-token"] = client.get("/api/bootstrap").json()["token"]
+
+
+@pytest.mark.parametrize("kind", ["otel", "langfuse"])
+def test_managed_history_stays_with_its_registered_owner_after_removal(tmp_path, kind):
+    state = tmp_path / "state"
+    data = dict(kind=kind, managed=True, contributor="alice")
+    with TestClient(create_app(tmp_path, state)) as client:
+        login(client)
+        source = client.post(API + "/sources", json=data).json()
+        (Path(source["path"]) / "old.json").write_text("{}")
+        assert client.delete(API + "/sources/" + source["id"]).status_code == 200
+    with TestClient(create_app(tmp_path, state)) as client:
+        login(client)
+        other = client.post(API + "/sources", json={**data, "contributor": "bob"})
+        assert other.status_code == 400
+        assert client.post(API + "/sources", json=data).json()["path"] == source["path"]
 
 
 def test_a_contributor_cannot_be_silently_replaced(tmp_path):

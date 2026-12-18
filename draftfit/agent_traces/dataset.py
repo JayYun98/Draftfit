@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from .formats import EXTENSIONS
 from .selection import select_calls
 from .storage import CallSnapshot, encode, save
+from .team import check_member_path
 
 
 def files(kind, path):
@@ -31,15 +32,7 @@ def files(kind, path):
 
 def source_files(source):
     path = Path(source["path"])
-    if source["kind"] == "otel":
-        from .team import INBOX
-
-        if path.name == INBOX or (path / INBOX).is_dir():
-            raise ValueError("Use --team or register individual member folders.")
-        if path.parent.name == INBOX and source.get("contributor") != path.name:
-            raise ValueError(
-                "Match the registered team folder with its contributor ID."
-            )
+    check_member_path(path, source.get("contributor"))
     if not source.get("project_cwd"):
         yield from files(source["kind"], path)
         return
@@ -110,6 +103,7 @@ def snapshot(sources, folder):
         for source in sources:
             contributor = source.get("contributor")
             for path in source_files(source):
+                check_member_path(path, contributor)
                 if owners.setdefault(path.resolve(), contributor) != contributor:
                     raise ValueError(
                         "The same trace file cannot belong to two contributors."

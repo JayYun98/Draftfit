@@ -132,6 +132,13 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual([s["contributor"] for s in sources], ["east", "west"])
         with self.assertRaisesRegex(ValueError, "--team"):
             snapshot([dict(path=str(self.root), kind="otel")], self.root)
+        (file,) = Path(sources[0]["path"]).glob("*.json")
+        for contributor in (None, "west"):
+            with self.assertRaisesRegex(ValueError, "contributor"):
+                snapshot(
+                    [dict(path=str(file), kind="otel", contributor=contributor)],
+                    self.root,
+                )
         self.assertEqual(snapshot(sources, self.root)["session_count"], 2)
         rows = [
             json.loads(row)
