@@ -131,13 +131,25 @@ def test_reused_export_is_actionable_but_missing_source_is_not(tmp_path):
         assert run["sessions"] == {"test": 1}
         assert run["checkpoint"] == training["checkpoint"]
         assert shlex.split(run["serve_command"])[-2:] == ["--batch", str(batch)]
-        for key in ("serve_command", "bundle_command", "install_command"):
+        for key in (
+            "serve_command",
+            "bundle_command",
+            "install_command",
+            "evaluate_command",
+            "launch_command",
+        ):
             parts = shlex.split(run[key])
             assert parts[parts.index("--batch") + 1] == str(batch)
             assert (
                 parts[parts.index("--expect-draft") + 1] == common["checkpoint_sha256"]
             )
         assert run["draft_sha256"] == common["checkpoint_sha256"]
+        assert "--device mps" in run["evaluate_command"]
+        assert "trace launch pi" in run["launch_command"]
+        original.write_text(
+            json.dumps(dict(common, training={**training, "split": {"test": []}}))
+        )
+        assert "evaluate_command" not in client.get(API).json()["runs"][0]
         assert str(batch) not in run["recipient_command"]
         assert "--bundle ./team-draft" in run["recipient_command"]
         original.write_text(

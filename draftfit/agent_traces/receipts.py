@@ -183,9 +183,13 @@ def serving_artifact(batch, arm, *, bundle=None, expected=None):
     return training, directory, digest
 
 
-def comparison(batch):
+def comparison(batch, *, expected=None):
     """Allow older evaluation receipts while checking all available export digests."""
     receipt = original(batch)
+    if expected is not None and (
+        not expected or receipt.get("checkpoint_sha256") != expected
+    ):
+        raise ValueError("The batch no longer matches the selected draft.")
     _training(receipt)
     if "split_history_sha256" in receipt or "split_history" in receipt["training"]:
         assignment_history(receipt)

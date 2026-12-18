@@ -213,6 +213,7 @@ def main(argv=None):
         help="Directory with calls.jsonl and result.json",
     )
     parser.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
+    parser.add_argument("--expect-draft", help="Compare only the selected draft digest")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument(
         "--prompt-window",
@@ -228,7 +229,7 @@ def main(argv=None):
         or (args.prompt_window is not None and args.prompt_window < 1)
     ):
         parser.error("need >=2 tokens, positive trial count and positive window")
-    snapshot, receipt = comparison(args.batch)
+    snapshot, receipt = comparison(args.batch, expected=args.expect_draft)
     selected = held_out(snapshot, receipt)
     training = receipt["training"]
     runtime = configure_reference(args.device)

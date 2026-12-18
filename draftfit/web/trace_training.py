@@ -65,8 +65,11 @@ def _delivery_commands(batch, training, digest):
     source = [*pin, "--batch", str(batch)]
     dest = ["--output", "./my-draft"]
     local = ["--device", device]
-    return {
+    commands = {
         "draft_sha256": digest,
+        "launch_command": shlex.join(
+            ["draftfit", "trace", "launch", "pi", *local, *source]
+        ),
         "install_command": shlex.join(["draftfit", "trace", "install", *source, *dest]),
         "serve_command": shlex.join(["draftfit", "trace", "serve", *local, *source]),
         "bundle_command": shlex.join(
@@ -85,6 +88,19 @@ def _delivery_commands(batch, training, digest):
             ]
         ),
     }
+    if training.get("split", {}).get("test"):
+        commands["evaluate_command"] = shlex.join(
+            [
+                "draftfit",
+                "trace",
+                "evaluate",
+                *local,
+                *source,
+                "--output",
+                f"./evaluation-{digest[:12]}.jsonl",
+            ]
+        )
+    return commands
 
 
 class Source(BaseModel):

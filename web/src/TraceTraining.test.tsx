@@ -39,6 +39,7 @@ it("shows the failed run and duplicate receipt while local execution is disabled
         schedule: { enabled: false, interval_minutes: 60, recipe: "tiny" }, next_run_at: null,
         runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5,
             serve_command: "draftfit trace serve --device mps --batch /tmp/example",
+            install_command: "draftfit trace install --batch /tmp/example --output ./my-draft",
             bundle_command: "draftfit trace bundle --batch /tmp/example --output ./team-draft",
             recipient_command: "draftfit trace install --bundle ./team-draft --expect-draft abc --device mps --output ./my-draft",
             draft_sha256: "abc" },
@@ -55,6 +56,9 @@ it("shows the failed run and duplicate receipt while local execution is disabled
     const install = screen.getByLabelText("Install the received draft").textContent;
     expect(install).toContain("--expect-draft abc");
     expect(install).not.toContain("/tmp/example");
+    for (const label of ["Install shortcuts", "Install the received draft"]) {
+        expect(screen.getByLabelText(label).textContent).toMatch(/&&\s+\.\/my-draft\/launch pi$/);
+    }
     expect(screen.getByText("Invalid training recipe")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
 });

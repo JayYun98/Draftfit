@@ -93,8 +93,21 @@ class ServerTests(unittest.TestCase):
             again = cli(*train, "--previous", fresh, "--output", reused)
             self.assertTrue(again["unchanged"])
             self.assertEqual(original["checkpoint_sha256"], again["checkpoint_sha256"])
+            with self.assertRaisesRegex(ValueError, "selected draft"):
+                cli(
+                    "evaluate",
+                    "--batch",
+                    reused,
+                    "--expect-draft",
+                    "0" * 64,
+                    "--output",
+                    folder / "stale.jsonl",
+                )
+            self.assertFalse((folder / "stale.jsonl").exists())
             evaluation = cli(
                 "evaluate",
+                "--expect-draft",
+                again["checkpoint_sha256"],
                 "--batch",
                 reused,
                 "--tokens",
