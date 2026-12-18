@@ -27,6 +27,8 @@ The scheduler never uploads a session, executes a tool call, or deploys weights.
 | Adaptation | Group partitions by session. Verify a real optimizer update, checkpoint reload and held-out behavior. Distinguish CPU fixture, production GPU training and live serving evidence. |
 | Recurrence | Persist the schedule across workspace restart. Use a single workspace job slot for timer and manual triggers. Repeated unchanged successful batches skip the trainer; failed batches remain retryable. |
 | Management | Use the browser to register/remove sources, save/disable the schedule, run a batch, and inspect status and output. Keep source contents and credentials out of public artifacts. |
+| Conversations | Use a temporary client profile with a shared service or an owned listener. Check the previous assistant turn on the second model input. Stop on incomplete answers. Record only with an explicit session. |
+| Team delivery | Bind shortcuts and export commands to a verified candidate. A recipient with the pinned target, a separate digest and an inference bundle can run without access to training data. |
 
 The existing workspace controls process execution. The trainer subprocess reads
 a frozen source registration list for each run and writes a private canonical
@@ -91,6 +93,8 @@ python -m draftfit.agent_traces.selection all-calls.jsonl long-text.jsonl --min-
 | Dataset preparation | Deduplicate calls, select text, assign related sessions together, and render training windows and masks. Both the trainer and [pretokenized export](../AGENT_TRACE_REPLAY_EXPORT.md) consume the same window iterator. |
 | Workspace scheduler | Persist source registrations and deadlines, acquire the shared job slot, and launch a manifest. |
 | Recipe registry and trainer | The registry supplies the target and recipe settings. The trainer consumes prepared partitions, computes gradients and writes checkpoints. |
+| Verification and serving | Receipts verify checkpoints and assignment history. The same decoder runs evaluation and serving. The local HTTP adapter owns recording, request limits and the listener lifecycle. |
+| Client profiles and installation | Per-client options stay in profiles. Clients manage isolated conversations and verify request receipts. Installation creates local shortcuts; a bundle contains model files and metadata only. |
 
 Existing manifests, receipts and saved schedules retain their format. The changed
 training implementation invalidates the old reuse fingerprint once. Subsequent

@@ -59,6 +59,8 @@ follow the [complete workflow](docs/PUBLIC_WORKFLOW.md).
 [Adapt a draft and try it in your agent](docs/AGENT_TRACE_QUICKSTART.md).
 Use selected local calls from Pi, Hermes, Codex, Claude Code or OpenCode,
 or connect multiple contributors through [OpenTelemetry](docs/AGENT_TRACE_COLLECTOR.md#team-inbox).
+Start a [conversation](docs/AGENT_TRACE_QUICKSTART.md#talk-for-several-turns)
+or [share just the draft](docs/AGENT_TRACE_QUICKSTART.md#deliver-a-team-draft) with your team.
 The local Qwen3-4B reference service verifies greedy output. See the
 [measured results and limits](docs/reports/agent-trace-local-serving.md).
 

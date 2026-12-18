@@ -90,7 +90,15 @@ environment files or credential values.
    `qwen3-4b-dspark-native` or `qwen3-4b-dspark-native-8k` for short
    responses and tool calls. Give each member a consistent contributor ID.
    OpenCode is available via HTTP capture or OTLP. Expand a completed run to
-   [serve the export or install local shortcuts](AGENT_TRACE_QUICKSTART.md). Jobs and local checkpoints are recorded
+   [serve the export or install local shortcuts](AGENT_TRACE_QUICKSTART.md).
+   With independent test sessions, compare the selected draft against the
+   target and original draft before using it. The run also includes a one-terminal
+   conversation command. For a supported Qwen3-4B draft, use **Share the draft with teammates** to
+   generate a bundle command and a device-specific install command. Deliver
+   the weights and the digest separately. Each command verifies the selected
+   draft before use. No upload or automatic weight replacement is performed.
+   Restore a missing latest successful receipt before a new scheduled run
+   so the session split stays intact. Jobs and local checkpoints are recorded
    even when the browser is closed. See [the batch contract](specs/agent-trace-training.md)
    and [held-out replay](benchmarks/agent-trace-evaluation.md).
 

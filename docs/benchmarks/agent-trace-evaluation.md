@@ -15,13 +15,15 @@ HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 python -m draftfit.agent_traces.evaluation \
 Run from the checkout with the batch's Python environment. The output path
 must be new. Omit the window to require complete prompts. CPU is the default;
 `--device cuda` selects a local CUDA device. The raw snapshot's SHA256 must
-match the receipt. Only an older tiny-cpu receipt may use the legacy canonical
+match the receipt. Pass `--expect-draft DIGEST` to pin an exported candidate
+before comparing it. Only an older tiny-cpu receipt may use the legacy canonical
 batch fingerprint. Missing or overlapping session partitions are errors.
 
 ## What each row measures
 
-If the trainer reserved any test sessions, use every call in those sessions.
-Otherwise use the eval partition and label it `eval`: it was held out from
+Use every call in the reserved test sessions. An explicit but empty test
+partition requires more independent sessions. For older receipts without a
+test partition, use the eval partition and label it `eval`: it was held out from
 gradient updates but was used to measure training validation loss. The report
 records the selected partition. Each selected call is rendered with the target's
 chat template, including supported tool messages and template options.

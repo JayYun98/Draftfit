@@ -10,8 +10,17 @@ python -m draftfit.agent_traces.replay_dataset \
   --max-length 512 --max-train-windows 16 --max-eval-windows 4
 ```
 
-For a completed batch, the exporter automatically uses its saved session split.
-Pass `--previous-split` for a ledger in another location.
+For a completed batch, the exporter verifies the saved session assignments,
+selected calls and, where applicable, the original pre-selection calls
+against the training receipt. Explicit `--previous-split` and
+`--lineage-calls` must agree with that batch. Older selected batches
+without either `imported_sha256` or `split_history_sha256` can be recovered
+with `--legacy-selection` on a trusted batch. This checks the selected file
+digest and reproduces the recorded roles from the saved ledger. It ignores
+unverifiable pre-selection data. The new manifest marks the assignment
+source as `legacy_recorded_split`. This option rejects newer receipts and
+external split or lineage overrides. For standalone calls, pass
+`--previous-split` to reuse a ledger from another location.
 To reproduce a completed training run, take the tokenizer, window length and
 train/eval budgets from its `result.json` training record. For a tiny CPU
 batch, add `--tokenizer-dir "$BATCH/training/target"`. Omit a budget for an

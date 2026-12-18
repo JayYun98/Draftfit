@@ -30,6 +30,12 @@ on the PATH of the terminal running the question.
 | `codex` | `codex` | Responses | scoped stdio MCP tool |
 | `claude` | `claude` | Messages | Read |
 
+If a package manager tries to provision a new client for every temporary
+profile, point to an existing executable. For example, pass
+`--client-bin hermes=/path/to/venv/bin/hermes-agent` to `ask`, `chat`, `launch` or
+`install`. Repeat for other clients. Installed shortcuts keep the absolute
+paths. Regenerate them after moving or replacing those environments.
+
 Use a private working directory. Capture includes prompt and output token
 IDs, assistant text, tool arguments, and tool results in subsequent requests.
 Token IDs are reversible. Include only material you intend to train on.
@@ -56,7 +62,19 @@ For a pipeline test without real model weights, see
 
 ## 2. Collect only the questions you select
 
-Start with the frozen target in one terminal. Run the questions in a
+For a single conversation with the frozen target, use one terminal:
+
+```sh
+draftfit trace launch pi --device mps --capture ./calls --capture-session project-1
+```
+
+Type one message per line, then `/exit`. The model and its temporary local
+listener stop with this command. Omit both capture options to try it without
+recording. Use a different session ID for each independent task. Collect
+at least three unrelated sessions before evaluating on a test split.
+
+To keep the model warm across clients or ask about a file, start the
+frozen target in one terminal instead. Run the questions in a
 second terminal in the same working directory and environment.
 
 ```sh
@@ -77,6 +95,23 @@ unrelated tasks. Some clients make auxiliary requests. One user question
 can yield several model calls. Use at least three independent sessions for
 a test split. Omit `--capture-session` for an unrecorded question.
 Stop the server with Ctrl+C before training on the same device.
+
+### Talk for several turns
+
+With a running server use `draftfit trace chat pi`. Enter one message
+per line. Type `/exit` or send EOF to finish. To record the whole
+conversation on a capture-enabled server:
+
+```sh
+draftfit trace chat pi --capture-session project-1
+```
+
+Pi, Claude Code and OpenCode resume within a private temporary profile.
+For Codex and Hermes, a local relay holds completed text turns in memory
+and inserts them into the next request to the same local server. These
+clients need permission to bind a temporary loopback port. The relay
+does not replay tool calls. Each new `chat` starts fresh, even with the
+same capture ID. Use `ask --read-file` separately for file questions.
 
 For a file question, choose a regular UTF-8 file of 1–16,384 bytes.
 The client sees a temporary copy named `evidence.txt`. The read route allows
@@ -124,7 +159,15 @@ acceptance, not parallel speculative speed.
 ## 4. Use the exported draft
 
 ```sh
-draftfit trace install --batch ./day1 --output ./my-draft
+draftfit trace install --batch ./day1 --output ./my-draft && \
+./my-draft/launch pi
+```
+
+Use `./my-draft/launch-capture pi ./calls day2-pi` for an explicitly
+recorded conversation instead. Both commands load the model once and
+stop it on exit. For several clients, use the shared server instead:
+
+```sh
 ./my-draft/serve
 ```
 
@@ -144,8 +187,10 @@ Choose one server. Stop it before switching modes.
 | Start in terminal A | Invoke in terminal B | Saved content |
 | --- | --- | --- |
 | `./my-draft/serve` | `./my-draft/ask-pi "Question"` | None from Draftfit |
+| `./my-draft/serve` | `./my-draft/chat opencode` | None from Draftfit |
 | `./my-draft/serve-read` | `./my-draft/read codex notes.txt "Summarize these notes."` | None from Draftfit |
 | `./my-draft/serve-capture ./calls` | `./my-draft/capture-claude day2-1 "Question"` | Completed calls in `./calls/otlp` |
+| `./my-draft/serve-capture ./calls` | `./my-draft/capture-chat codex day2-3` | Completed calls together under one session ID |
 | `./my-draft/serve-capture-read ./calls` | `./my-draft/capture-read opencode day2-2 notes.txt "Return only the lookup key."` | Includes file results on the following call |
 
 Scripts pin the Python environment, port and candidate digest. Keep the
@@ -206,6 +251,36 @@ for each member follows the snapshot. This is not a quota of tokens or
 windows. One long text call can use several windows. An unlabeled source
 shares one local pool. For recurring collection see the
 [workspace scheduler](WEB_WORKSPACE.md#use-the-workspace).
+
+## Deliver a team draft
+
+After evaluating a Qwen3-4B DSpark batch, create a new directory outside
+the batch. Use an access-controlled location for the weights.
+
+```sh
+draftfit trace bundle --batch ./team-day1 --output ./team-draft
+```
+
+Send only `team-draft/` (`bundle.json`, `config.json`, `model.safetensors`).
+Keep traces, optimizer state, membership files and the original training
+directory on the trainer. Provide the printed `draft_sha256` to recipients
+through a separate trusted channel. It identifies the combined draft files;
+it is not a signature. Weights can still reflect private training data.
+
+On the recipient machine install the same Draftfit build and a client.
+Cache the pinned **target** from step 1. The recipient needs neither the
+base draft nor access to the batch. Set `DIGEST` to the value received
+from the trainer and choose a local device:
+
+```sh
+draftfit trace install --bundle ./team-draft --expect-draft "$DIGEST" \
+  --device mps --output ./my-draft && \
+./my-draft/launch pi
+```
+
+Installation and each server start verify the bundle. A different target,
+an extra file or a digest mismatch blocks loading. For rollback, keep the
+previous bundle and its shortcuts, stop this server and start the previous one.
 
 ## CPU pipeline check
 

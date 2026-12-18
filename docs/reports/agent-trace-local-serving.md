@@ -59,6 +59,49 @@ in isolated test directories; Codex used a scoped MCP server. The test
 does not cover normal interactive coding sessions, answer quality on
 other tasks, networked team deployments, CUDA, or vLLM serving.
 
+## Reproduction and handoff
+
+We repeated the team run with the same input and assignments at `bd58e7e`.
+The 14 updates took 79.01 s and peaked at 34,386,106,776 bytes of process
+memory. Four of 62 tensors changed. Training and validation loss were
+2.504 and 1.864. In a separate personal walkthrough at `161bad3`, three
+Pi sessions yielded four calls, including a file question. All 2,236
+prompt and 63 completion tokens passed the native checks. One training
+update took 22.40 s including setup and export; peak process memory was
+20,234,573,656 bytes. Repeating the personal batch reused the checkpoint.
+
+| Input | Test requests per arm | Target | Original | Adapted | Mean prefix, original / adapted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Team repeat | 15 | 11.56 | 10.77 | 10.05 | 1.462 / 1.462 |
+| Personal walkthrough | 5 | 19.98 | 17.38 | 17.53 | 1.385 / 1.385 |
+
+Rates are median decode tokens/s. Both cases used the same five-trial
+procedure as above. Every greedy output matched the target. The direction
+of the change relative to the base varied, even for the same team input.
+The reference verifier runs the target for each token. These tests do
+not establish a decode speed gain, task quality or agent latency.
+
+We transferred only the config, safetensors file and target descriptor
+into a separate installation on the same Mac. The installer received the
+draft digest separately. The five clients answered five more file questions
+correctly (12 verified calls). The file keys appeared only in the input files.
+In a separate conversation test each client saw a different synthetic code
+in turn one. The next question omitted that code. All five returned their
+own code. The 13 captured requests included three OpenCode auxiliary calls.
+All 15,949 prompt and 71 completion tokens passed the native checks.
+A second run with capture off completed 13 requests with zero recorded.
+We also checked `launch-capture` at `62ba6eb` with the five actual clients.
+Each run exited after two turns, leaving no model service running.
+
+The workspace also trained on the 13-call sample with the native 8K
+recipe. Three sessions trained (six updates), one validated (two calls)
+and one was reserved for testing (five calls). We opened the completed
+run at 390 and 1,280 CSS pixels and ran its digest-pinned evaluation
+command with the installed `e828ec9` build. All three arms matched on
+25/25 requests each. Median rates were 11.84 (target), 10.39 (original)
+and 11.14 (adapted) tokens/s. Both drafts averaged 1.565 accepted tokens.
+This is a separate test of the browser workflow, not a larger holdout.
+
 ## Correctness and structure
 
 One early head update on MPS produced a large but finite confidence
@@ -77,8 +120,8 @@ the book or a quality score.
 
 | Trace Python package | Before the refactor | After the fixes |
 | --- | ---: | ---: |
-| Modules / lines | 15 / 3,614 | 42 / 6,563 |
-| Functions | 121 | 284 |
+| Modules / lines | 15 / 3,614 | 45 / 7,136 |
+| Functions | 121 | 314 |
 | Longest function (lines) | 228 | 69 |
 | Functions over 80 lines | 9 | 0 |
 | Most decision sites in one function | 39 | 14 |
@@ -92,7 +135,7 @@ with the updated package in a checkout containing both revisions:
 
 ```sh
 python scripts/trace_structure.py e295a9a
-python scripts/trace_structure.py 9c48905
+python scripts/trace_structure.py e828ec9
 python -m unittest tests.test_trace_layering
 ```
 
