@@ -46,6 +46,54 @@ PY
 
 Expect `200 {}`. To probe logs, change the path to `/v1/logs` and send `{"resourceLogs":[]}`. A mixed or mismatched envelope returns 400. A successful upload confirms storage only.
 
+## Team inbox
+
+For a shared machine, give each contributor a **separate bearer** and
+independent collector route. The standalone receiver takes a JSON object
+named `DRAFTFIT_TEAM_TOKENS` from its environment. Keys are unique member
+aliases, e.g. `design` and `engineering` (1–64 lowercase ASCII letters,
+digits, hyphens or underscores; first character alphanumeric). Values are
+distinct random tokens, each 32–256 printable non-space ASCII characters.
+Inject that map privately on the receiver. Give each producer only its own
+value in `DRAFTFIT_PRODUCER_TOKEN`.
+
+```sh
+# Receiver, on the same machine
+python -m draftfit.agent_traces.collector serve --team --port 4319 --output ./team
+```
+
+Choose **one** producer path:
+
+```sh
+# Direct, with the assigned bearer
+draftfit trace forward ./calls/otlp --port 4319 --authenticated
+
+# Or use the supplied Collector config in a dedicated process for this member
+DRAFTFIT_OTLP_PORT=4320 DRAFTFIT_RECEIVER_PORT=4319 \
+  otelcol --config examples/configs/agent_traces/otelcol.yaml
+# In another terminal, send to that Collector's local receiver
+draftfit trace forward ./calls/otlp --port 4320
+```
+
+Use separate ports for simultaneous producers. This example binds loopback
+and assumes trusted local users. The sample Collector input does not
+authenticate local senders; its exporter supplies the assigned credential.
+A shared exporter using one bearer identifies **one** contributor. External
+host transport, access controls and retention are operator responsibilities.
+The envelope cannot choose the destination folder. Do not forward another
+member's spool as your own.
+
+```sh
+draftfit trace inspect --team ./team --native-recipe qwen3-4b-dspark-native-8k
+```
+
+The receiver writes `team-otlp/<alias>/`. Use the parent `./team` with
+`--team`. For the workspace, register each member folder with the matching
+contributor. Re-sending a spool retains the source files. Duplicate
+invocations collapse at snapshot time; conflicting bodies fail the batch.
+Keep member IDs stable and review stored members before training: removing
+a token does not erase prior data. See [adapt and test](AGENT_TRACE_QUICKSTART.md).
+
 ## What counts as an observed call
 
 One span or log record must contain `traceId`, `spanId` and both [GenAI message attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/model/gen-ai/registry.yaml). For example, a single entry in `logRecords` can look like this:

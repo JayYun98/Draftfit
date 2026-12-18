@@ -38,6 +38,8 @@ schedule. Removing a source does not delete its input or old checkpoints.
 
 ## Verification
 
+- [Installed client and team replay](../reports/agent-trace-local-serving.md) covers five real local clients, scoped file reads, repeated Collector delivery, and actual MPS adaptation. See the [operator guide](../AGENT_TRACE_QUICKSTART.md).
+
 - [Actual Pi, Hermes, Codex and Claude clients](../reports/agent-trace-connections.md) produced native logs and HTTP captures through a loopback model fixture. The checks compare wire bodies and train on the captured calls.
 - [Self-hosted Langfuse](../reports/agent-trace-langfuse.md) verifies native ingestion, authenticated incremental sync, a scheduled optimizer update and unchanged checkpoint reuse.
 - [Three-arm replay](../benchmarks/agent-trace-evaluation.md) checks target parity, accepted prefixes and decode time on untouched sessions.
@@ -92,6 +94,8 @@ python -m draftfit.agent_traces.selection all-calls.jsonl long-text.jsonl --min-
 
 Existing manifests, receipts and saved schedules retain their format. The changed
 training implementation invalidates the old reuse fingerprint once. Subsequent
-unchanged jobs reuse the verified checkpoint as before. Window budgets still
-consume the existing deterministic snapshot order; this refactor does not
-rebalance earlier runs or move sessions between partitions.
+unchanged jobs reuse the verified checkpoint as before. New snapshots order OTLP calls
+within sessions by capture time when present. Capped partitions rotate
+calls among contributors after assigning sessions. Each contributor retains
+snapshot order. A long response can consume multiple windows. Saved
+batches keep their original snapshots and assignment ledgers.

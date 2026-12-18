@@ -78,6 +78,10 @@ def main():
         from draftfit.agent_traces.sources import read_calls
 
         assets = root / "exported-assets"
+        assert (assets / "docs/AGENT_TRACE_QUICKSTART.md").is_file()
+        assert (assets / "examples/configs/agent_traces/otelcol.yaml").is_file()
+        sessions = assets / "examples/data/agent_traces/three-sessions.jsonl"
+        assert len({c["session_id"] for c in read_calls("transcript", sessions)}) == 3
         fixture = assets / "examples/data/agent_traces/message-trace.json"
         selection = write_examples(
             read_calls("transcript", fixture), root / "trace.jsonl", None, 1

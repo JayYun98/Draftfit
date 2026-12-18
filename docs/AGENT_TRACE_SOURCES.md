@@ -13,7 +13,17 @@ calls are suitable for committing.
 | Message transcript | `.json`, `.jsonl` | An ordered `messages` array with a stable `session_id` and optional `trace_id`. Each assistant text reply yields one row with exactly its preceding history. |
 | Hermes | `.json`, `.jsonl` | Run `hermes sessions export --session-id "$SESSION_ID" "$PRIVATE_SPOOL/hermes.jsonl"`. Supports session objects containing `messages` and completed [ShareGPT trajectories](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/developer-guide/trajectory-format.md). Trajectory markup stays as recorded text. |
 | Langfuse | `.json`, `.jsonl` | Generation observation snapshots from the sync command below, a v2 API page with `data`, or one generation per line. Input must include messages; output must include an assistant reply. |
-| OpenTelemetry (`otel`) | `.json`, `.jsonl` | OTLP/HTTP JSON trace batches with GenAI input and output messages. Select the receiver's `otlp/` spool or the uncompressed JSON output of the [Collector file exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/fileexporter). |
+| OpenTelemetry (`otel`) | `.json`, `.jsonl` | OTLP/HTTP JSON spans or logs with paired GenAI input and output messages, including OpenCode captures. Select the receiver's `otlp/` spool or the uncompressed JSON output of the [Collector file exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/fileexporter). |
+
+For exact prompt and completion IDs from the local service, see the
+[agent quickstart](AGENT_TRACE_QUICKSTART.md). The CLI command
+`draftfit trace inspect --source otel ./calls/otlp` reports paired calls
+and the available client and time information without printing bodies.
+`draftfit.client` labels recognized clients; unknown producers fall back to
+the import kind. Spans keep start time, logs keep event time. Timestamps
+order calls within a session, with IDs as tie breakers. They never link
+otherwise unrelated requests. Missing clocks cannot establish chronology.
+An OTLP count alone is not evidence of token fidelity.
 
 ## Split one message trace into training examples
 
@@ -59,13 +69,17 @@ For OTLP, set `DRAFTFIT_PRODUCER_TOKEN` privately, then start the receiver:
 python -m draftfit.agent_traces.collector serve --output "$PRIVATE_SPOOL" --port 4318
 ```
 
-Configure the producer to POST OTLP JSON to
-`http://127.0.0.1:4318/v1/traces` with `Content-Type: application/json` and
+Configure the producer to POST uncompressed OTLP JSON to
+`http://127.0.0.1:4318/v1/traces` for spans or `/v1/logs` for log records
+with `Content-Type: application/json` and
 `Authorization: Bearer <producer token>`. Register `$PRIVATE_SPOOL/otlp` as
 the OTel source. Enable message capture in the producer: spans with only
 timings, token counts or external content references cannot produce a call.
 A protobuf or gRPC exporter needs an intermediate Collector configured to
-export OTLP/HTTP with JSON encoding.
+export OTLP/HTTP with JSON encoding. Keep the receiver local. For contributor
+credentials and forwarding, see [team collection](AGENT_TRACE_COLLECTOR.md).
+An inbox keeps its owner when removed and re-registered. Use a fresh inbox
+for a different contributor.
 
 ## Fidelity, errors and retries
 

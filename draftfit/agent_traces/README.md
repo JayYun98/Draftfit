@@ -27,13 +27,18 @@ Scheduled batches carry forward the previous output's `session-split.json`.
 Removed and re-added sessions keep their assignment. Previously trained or
 validated sessions are never relabeled as unseen test data. A legacy batch
 may therefore need another independent session before final evaluation.
+Restore the original ledger if a batch recorded it but it is missing or
+invalid. An unchanged job checks the snapshots and both exports before it
+discards a duplicate snapshot. The tiny job also checks the local target.
 
 `prompt_ids(call, tokenizer)` renders a generation prompt without reading
 the response. Replay uses the target template, the recorded tools and template
 variables; developer messages become system messages and custom tools become
 function calls. Source templates are compared, not executed. Token IDs are
-compared before cropping when the source supplies them. Oversize prompts
-lose their oldest context. Oversize responses span successive windows, with
+compared before cropping when the source supplies them. The strict native
+recipes reject oversized or unverified pairs and keep the complete original
+IDs. In text replay, oversized prompts lose their oldest context.
+Oversized text responses span successive windows, with
 one previous response token as the next clean DSpark anchor. Per-call replay
 diagnostics report the original lengths, first-window prompt loss, window
 count and token comparison. No raw trace content is included in those metrics.

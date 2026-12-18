@@ -86,7 +86,11 @@ environment files or credential values.
    updates the heads for one 128-token window. For recurring local adaptation,
    `qwen3-4b-dspark-heads` uses up to 16 training windows and four validation
    windows at 512 tokens. The full recipe adapts the whole draft. Each changed batch trains from
-   that base on all registered calls. Jobs and local checkpoints are recorded
+   that base on selected calls. With complete native captures, use
+   `qwen3-4b-dspark-native` or `qwen3-4b-dspark-native-8k` for short
+   responses and tool calls. Give each member a consistent contributor ID.
+   OpenCode is available via HTTP capture or OTLP. Expand a completed run to
+   [serve the export or install local shortcuts](AGENT_TRACE_QUICKSTART.md). Jobs and local checkpoints are recorded
    even when the browser is closed. See [the batch contract](specs/agent-trace-training.md)
    and [held-out replay](benchmarks/agent-trace-evaluation.md).
 

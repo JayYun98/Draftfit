@@ -54,6 +54,14 @@ This online example defaults to GPU 0 for the teacher and GPU 1 for training.
 For saved-feature training, existing-draft fine-tuning, recovery and export,
 follow the [complete workflow](docs/PUBLIC_WORKFLOW.md).
 
+### Start from agent calls
+
+[Adapt a draft and try it in your agent](docs/AGENT_TRACE_QUICKSTART.md).
+Use selected local calls from Pi, Hermes, Codex, Claude Code or OpenCode,
+or connect multiple contributors through [OpenTelemetry](docs/AGENT_TRACE_COLLECTOR.md#team-inbox).
+The local Qwen3-4B reference service verifies greedy output. See the
+[measured results and limits](docs/reports/agent-trace-local-serving.md).
+
 ## Draft methods
 
 All seven methods support online target capture.

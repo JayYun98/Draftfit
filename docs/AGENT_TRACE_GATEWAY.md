@@ -25,7 +25,7 @@ In the Draftfit checkout, start a local, keyless HTTP inference server first. It
 ```sh
 umask 077
 export MODEL=your-served-model
-export CLIENT=codex                 # codex, claude, pi, or hermes
+export CLIENT=codex                 # codex, claude, pi, hermes, or opencode
 export SESSION_ID="$(python -c 'import uuid; print(uuid.uuid4())')"
 export TRACE_SPOOL="$(mktemp -d)"
 python -m draftfit.agent_traces.gateway --client "$CLIENT" \
@@ -40,6 +40,7 @@ Wait for `Listening on 127.0.0.1:4319`, then run **one** matching client below f
 | --- | --- | --- |
 | Pi | `/v1/chat/completions` | Pass the same UUID to Pi and the gateway. |
 | Hermes | `/v1/chat/completions` | Use a fresh capture UUID per chat, or use the native ID when resuming. |
+| OpenCode | `/v1/chat/completions` | Use a fresh capture UUID per thread. One question can produce auxiliary calls. |
 | Codex | `/v1/responses` | Use a fresh capture UUID for a new thread, or the known thread ID when resuming. |
 | Claude Code | `/v1/messages` (also `?beta=true`) | Pass the same UUID to Claude and the gateway. |
 
@@ -97,6 +98,14 @@ hermes chat --provider custom --base-url http://127.0.0.1:4319/v1 \
   --api-key local-placeholder --model "$MODEL" -q 'Reply with hello.'
 ```
 
+### OpenCode
+
+Point a custom [OpenAI-compatible provider](https://opencode.ai/docs/providers/)
+at `http://127.0.0.1:4319/v1` and select a model served by the configured
+upstream. Check the agent's small-model setting as well. For isolated
+one-shot requests to the built-in target, use
+[`draftfit trace ask opencode`](AGENT_TRACE_QUICKSTART.md).
+
 ## Import and check a capture
 
 Register `$TRACE_SPOOL/otlp` as a local **OpenTelemetry** source in Trace Training. Stop the gateway after the client exits with `kill "$GATEWAY_PID"`. Check one file without displaying its contents:
@@ -123,6 +132,10 @@ The mode-0600 file is one OTLP generation span. Standard attributes carry the no
 An upstream HTTP error is returned without creating a training example. A malformed or unsupported request fails with 4xx; an unpairable successful reply or storage failure produces 502 before a JSON success body is sent. A stream relays intermediate events immediately. If it cannot pair and store the response, it closes without the terminal event or final HTTP chunk and emits a content-free error on stderr. Treat a truncated stream as a failed call. The client may retry it.
 
 The listener accepts up to four connections, with 8 MiB limits on each request and response, a 60-second idle timeout and five-minute socket deadlines. Only length-delimited uncompressed JSON requests and uncompressed JSON or SSE generation replies are supported. The dedicated spool stops accepting new captures at 10,000 files or 1 GiB. Archive completed files privately and restart with a fresh spool. There is no automatic deletion.
+
+The final encoded OTLP batch must also fit 8 MiB, including raw bodies and
+normalized messages. This can rule out an exchange even when both HTTP
+entities fit individually.
 
 Run the protocol regressions without an external service or GPU:
 
