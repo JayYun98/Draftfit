@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .formats import EXTENSIONS
-from .recipes import RecipeName, resolve_recipe, target_tokenizer
+from .recipes import NATIVE_BUDGETS, RecipeName, resolve_recipe, target_tokenizer
 from .storage import encode, save
 
 
@@ -49,8 +49,11 @@ def _inspect(args):
             **data.summary,
             "native_pairs": sum("native_completion" in c for c in data.calls),
         }
-        if args.verify_native:
-            report["native_replay"] = validate_snapshot(data.calls, target_tokenizer())
+        if args.verify_native or args.native_recipe:
+            budget = NATIVE_BUDGETS[args.native_recipe or RecipeName.NATIVE]
+            report["native_replay"] = validate_snapshot(
+                data.calls, target_tokenizer(), budget
+            )
             report["verified_pairs"] = report["call_count"]
         if report["session_count"] >= 2:
             split = ReplayDataset(data.calls).split
@@ -160,7 +163,13 @@ def _data_commands(actions):
     inspect = actions.add_parser(
         "inspect", help="Count usable calls without printing trace bodies"
     )
-    inspect.add_argument(
+    verification = inspect.add_mutually_exclusive_group()
+    verification.add_argument(
+        "--native-recipe",
+        choices=[name.value for name in NATIVE_BUDGETS],
+        help="Verify native tokens with the chosen recipe's full call limit",
+    )
+    verification.add_argument(
         "--verify-native",
         action="store_true",
         help="Require verified Qwen3-4B prompt and completion IDs",

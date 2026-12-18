@@ -31,6 +31,17 @@ class RecipeTests(unittest.TestCase):
                 ),
             ),
             "tiny-cpu": (False, None),
+            "qwen3-4b-dspark-native-8k": (
+                False,
+                dict(
+                    full,
+                    max_length=8192,
+                    max_steps=16,
+                    max_eval_steps=4,
+                    num_anchors=16,
+                    trainable="heads",
+                ),
+            ),
             "qwen3-4b-dspark": (True, full),
             "qwen3-4b-dspark-heads": (
                 True,

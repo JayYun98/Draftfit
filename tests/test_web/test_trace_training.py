@@ -153,6 +153,7 @@ def test_recipe_catalog_and_existing_schedule_payloads(tmp_path):
             "qwen3-4b-dspark-smoke",
             "qwen3-4b-dspark-heads",
             "qwen3-4b-dspark-native",
+            "qwen3-4b-dspark-native-8k",
         }
         for entry in catalog:
             body = {"recipe": entry["name"], "enabled": False, "interval_minutes": 7}

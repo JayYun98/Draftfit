@@ -12,7 +12,7 @@ from pathlib import Path
 from .collector import refresh_sources
 from .dataset import prepare_snapshot
 from .receipts import original
-from .recipes import RecipeName, resolve_recipe, target_tokenizer
+from .recipes import NATIVE_BUDGETS, resolve_recipe, target_tokenizer
 from .storage import checkpoint_digest, encode, save
 
 
@@ -93,7 +93,7 @@ def run(manifest):
         text_tokenizer=target_tokenizer() if resolved.select_long_text else None,
     )
     summary = dataset.summary.copy()
-    if recipe == RecipeName.NATIVE:
+    if recipe in NATIVE_BUDGETS:
         from .tokenization import validate_snapshot
 
         summary["native_replay"] = validate_snapshot(
