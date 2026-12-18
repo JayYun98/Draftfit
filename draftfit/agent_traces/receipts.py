@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from .recipes import REVISION, TARGET
-from .storage import checkpoint_digest
+from .storage import checkpoint_digest, file_digest, local_target_digest
 
 
 def original(batch):
@@ -31,12 +31,63 @@ def original(batch):
     return source
 
 
+def _check_assignments(split):
+    if not isinstance(split, dict) or set(split) not in (
+        {"train", "eval"},
+        {"train", "eval", "test"},
+    ):
+        raise ValueError("Invalid partitions")
+    seen = set()
+    for ids in split.values():
+        if not isinstance(ids, list):
+            raise ValueError("Invalid membership")
+        for session in ids:
+            if not isinstance(session, str) or not session or session in seen:
+                raise ValueError("Invalid or duplicate session")
+            seen.add(session)
+    if not split["train"] or not split["eval"]:
+        raise ValueError("Missing training or evaluation sessions")
+
+
+def assignment_history(receipt):
+    """Never replace a recorded ledger with only the currently active IDs."""
+    training = receipt["training"]
+    path = Path(receipt["output"]) / "session-split.json"
+    try:
+        active = training["split"]
+        _check_assignments(active)
+        if (
+            "split_history" in training
+            and Path(training["split_history"]).resolve() != path.resolve()
+        ):
+            raise ValueError("Unexpected ledger location")
+        if "split_history_sha256" in receipt:
+            if file_digest(path) != receipt["split_history_sha256"]:
+                raise ValueError("Ledger digest mismatch")
+        elif "split_history" not in training and not path.exists():
+            return active  # Legacy batches recorded only the active split.
+        history = json.loads(path.read_text())
+        _check_assignments(history)
+        if any(not set(ids).issubset(history[name]) for name, ids in active.items()):
+            raise ValueError("Session membership changed")
+        return history
+    except (OSError, KeyError, ValueError, TypeError) as exc:
+        raise ValueError(
+            "Restore the original session-split.json before reusing this batch."
+        ) from exc
+
+
 def _training(receipt):
     training = receipt["training"]
     output = Path(receipt["output"]).resolve()
     if training.get("profile") == "tiny-cpu":
         if Path(training["target"]).resolve() != output / "target":
             raise ValueError("Invalid tiny target location.")
+        if (
+            "target_sha256" in receipt
+            and local_target_digest(output / "target") != receipt["target_sha256"]
+        ):
+            raise ValueError("Missing or mismatched tiny target digest.")
     elif (training["target"], training["target_revision"]) != (TARGET, REVISION):
         raise ValueError("Unsupported trace target or revision.")
     return training
@@ -61,6 +112,27 @@ def _export(receipt, name):
 
         check_head_update(directory.parent, training["metrics"]["optimizer_steps"])
     return directory, expected
+
+
+def reusable(receipt):
+    """A complete match must still be replayable, evaluable and deployable."""
+    batch = Path(receipt["output"]).parent
+    try:
+        training = _training(receipt)
+        if training.get("profile") == "tiny-cpu" and not receipt.get("target_sha256"):
+            return False
+        if file_digest(batch / "calls.jsonl") != receipt["snapshot_sha256"]:
+            return False
+        if (
+            "selection" in receipt
+            and file_digest(batch / "all-calls.jsonl") != receipt["imported_sha256"]
+        ):
+            return False
+        for name in ("baseline", "checkpoint"):
+            _export(receipt, name)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
 
 
 def serving_artifact(batch, arm):

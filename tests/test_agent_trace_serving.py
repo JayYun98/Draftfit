@@ -132,6 +132,55 @@ class ServerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest"):
                 Engine(reused, "adapted", "cpu", 16, 256)
 
+    def test_broken_reuse_never_loses_the_session_history_or_fresh_snapshot(self):
+        from draftfit.agent_traces.batch import _previous, _reuse
+        from draftfit.agent_traces.replay_dataset import _ledger
+
+        fixture = Path("examples/data/agent_traces/message-trace.json")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            args = ["train", "--recipe", "tiny-cpu"]
+            for name in ("alice", "bob", "carol"):
+                path = folder / (name + ".json")
+                path.write_text(fixture.read_text().replace("12", name))
+                args.extend(["--member", name, "transcript", path])
+            batch = folder / "first"
+            cli(*args, "--output", batch)
+            receipt = batch / "result.json"
+            previous, split = _previous(receipt)
+            ledger = batch / "training/session-split.json"
+            data = ledger.read_bytes()
+            for broken in (None, {**split, "train": [*split["train"], "unknown"]}):
+                with self.subTest(broken=broken):
+                    if broken is None:
+                        ledger.unlink()
+                    else:
+                        ledger.write_text(json.dumps(broken))
+                    with self.assertRaisesRegex(ValueError, "session-split"):
+                        _previous(receipt)
+                    with self.assertRaisesRegex(ValueError, "session-split"):
+                        _ledger(batch / "calls.jsonl", None)
+            ledger.write_bytes(data)
+            self.assertTrue(_reuse(previous, previous))
+            for name in (
+                "calls.jsonl",
+                "training/baseline/config.json",
+                "training/target/tokenizer.json",
+            ):
+                with self.subTest(name=name):
+                    path = batch / name
+                    data = path.read_bytes()
+                    path.write_bytes(data + b" ")
+                    self.assertIsNone(_reuse(previous, previous))
+                    path.unlink()
+                    self.assertIsNone(_reuse(previous, previous))
+                    path.write_bytes(data)
+            (batch / "calls.jsonl").unlink()
+            fresh = folder / "repaired"
+            cli(*args, "--previous", batch, "--output", fresh)
+            self.assertTrue((fresh / "calls.jsonl").is_file())
+            self.assertEqual(_previous(fresh / "result.json")[1], split)
+
     def check_launchers(self, folder, reused, port, status):
         dest = folder / "draft's commands"
         with patch(

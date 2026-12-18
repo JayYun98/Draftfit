@@ -11,9 +11,9 @@ from pathlib import Path
 
 from .collector import refresh_sources
 from .dataset import prepare_snapshot
-from .receipts import original
+from .receipts import assignment_history, original, reusable
 from .recipes import NATIVE_BUDGETS, resolve_recipe, target_tokenizer
-from .storage import checkpoint_digest, encode, save
+from .storage import checkpoint_digest, encode, file_digest, local_target_digest, save
 
 
 def _fingerprint(folder, dataset, recipe, settings):
@@ -57,25 +57,20 @@ def _previous(previous):
     if not previous:
         return None, None
     receipt = original(Path(previous).parent)
-    split_path = Path(receipt["output"]) / "session-split.json"
-    if split_path.is_file():
-        return receipt, json.loads(split_path.read_text())
-    return receipt, receipt["training"]["split"]
+    return receipt, assignment_history(receipt)
 
 
 def _reuse(previous, summary):
     if not previous or previous["fingerprint"] != summary["fingerprint"]:
         return None
-    output = Path(previous["output"])
-    expected = previous.get("checkpoint_sha256")
-    if not expected or checkpoint_digest(output / "checkpoint") != expected:
+    if not reusable(previous):
         return None
     return {
         **summary,
         "unchanged": True,
-        "output": str(output),
-        "checkpoint_sha256": expected,
-        "baseline_sha256": previous.get("baseline_sha256"),
+        "output": previous["output"],
+        "checkpoint_sha256": previous["checkpoint_sha256"],
+        "baseline_sha256": previous["baseline_sha256"],
     }
 
 
@@ -116,6 +111,9 @@ def run(manifest):
 
     output = folder / "training"
     result = train_dataset(replay, training_recipe, output)
+    summary["split_history_sha256"] = file_digest(output / "session-split.json")
+    if result["profile"] == "tiny-cpu":
+        summary["target_sha256"] = local_target_digest(output / "target")
     for name in ("baseline", "checkpoint"):
         checksum = checkpoint_digest(output / name)
         if not checksum:

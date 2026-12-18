@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .lineage import split_call_sessions
+from .receipts import assignment_history, original
 from .storage import CallSnapshot, encode
 from .tokenization import prompt_agreement, tokenize_call
 
@@ -169,6 +170,22 @@ def export_partitions(
     return report
 
 
+def _ledger(calls, explicit):
+    if calls.name == "calls.jsonl":
+        if (calls.parent / "result.json").is_file():
+            recorded = assignment_history(original(calls.parent))
+            if explicit and json.loads(explicit.read_text()) != recorded:
+                raise ValueError(
+                    "The supplied ledger conflicts with this batch's session-split.json."
+                )
+            return recorded
+        if explicit is None:
+            ledger = calls.parent / "training" / "session-split.json"
+            if ledger.is_file():
+                explicit = ledger
+    return json.loads(explicit.read_text()) if explicit else None
+
+
 def main(argv=None):
     from transformers import AutoTokenizer
 
@@ -207,11 +224,7 @@ def main(argv=None):
         sibling = args.calls.with_name("all-calls.jsonl")
         if sibling.is_file():
             lineage = sibling
-    previous = args.previous_split
-    if previous is None and args.calls.name == "calls.jsonl":
-        ledger = args.calls.parent / "training" / "session-split.json"
-        if ledger.is_file():
-            previous = ledger
+    previous = _ledger(args.calls, args.previous_split)
     tokenizer = AutoTokenizer.from_pretrained(
         args.tokenizer_dir or TARGET,
         revision=None if args.tokenizer_dir else REVISION,
@@ -219,7 +232,7 @@ def main(argv=None):
     )
     dataset = ReplayDataset(
         CallSnapshot(args.calls),
-        json.loads(previous.read_text()) if previous else None,
+        previous,
         CallSnapshot(lineage) if lineage else None,
     )
     report = export_partitions(

@@ -165,6 +165,7 @@ def prepare_snapshot(sources, folder, *, text_tokenizer=None):
         save(folder / "selection.json", selection)
         summary.update(
             imported_call_count=summary["call_count"],
+            imported_sha256=imported_digest,
             imported_session_count=summary["session_count"],
             call_count=selection["selected"],
             session_count=selection["sessions"],

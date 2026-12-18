@@ -41,6 +41,28 @@ class CallSnapshot:
                 yield json.loads(line)
 
 
+def _update_stream(digest, item):
+    with item.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+
+
+def file_digest(path):
+    digest = hashlib.sha256()
+    _update_stream(digest, path)
+    return digest.hexdigest()
+
+
+def local_target_digest(directory):
+    """Cover the tokenizer, template and generation settings as well as weights."""
+    digest = hashlib.sha256()
+    for item in sorted(directory.rglob("*")):
+        if item.is_file():
+            digest.update(encode(item.relative_to(directory).as_posix()).encode())
+            digest.update(file_digest(item).encode())
+    return digest.hexdigest()
+
+
 def checkpoint_digest(directory):
     directory = Path(directory)
     config = directory / "config.json"
@@ -50,7 +72,5 @@ def checkpoint_digest(directory):
     digest = hashlib.sha256()
     for item in [config, *weights, *sorted(directory.glob("*.safetensors.index.json"))]:
         digest.update(item.name.encode())
-        with item.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
+        _update_stream(digest, item)
     return digest.hexdigest()
