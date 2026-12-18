@@ -204,6 +204,37 @@ class TraceTrainingTest(unittest.TestCase):
         restored, _ = session_split("abcde", history)
         self.assertIn(inactive, restored["test"])
 
+    def test_alignment_survives_both_draft_layouts_and_export(self):
+        from draftfit.agent_traces.trainer import _models
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _, _, config = _tiny_models()
+            config.dflash_config["sample_from_anchor"] = False
+            DSparkDraftModel(config).save_pretrained(root / "base")
+            path = root / "base/config.json"
+            for layout in ("local", "published"):
+                with self.subTest(layout=layout):
+                    if layout == "published":
+                        payload = json.loads(path.read_text())
+                        payload.update(payload.pop("dflash_config"))
+                        payload["architectures"] = ["Qwen3DSparkModel"]
+                        path.write_text(json.dumps(payload))
+                    *_, wrapper = _models("tiny-cpu", "cpu", root / "base", {})
+                    self.assertIs(wrapper.sample_from_anchor, False)
+                    settings = root / "recipe.json"
+                    settings.write_text(
+                        json.dumps(
+                            {"recipe": "tiny-cpu", "base_draft": str(root / "base")}
+                        )
+                    )
+                    trained = train_batch(calls(), str(settings), root / layout)
+                    for name in ("baseline", "checkpoint"):
+                        reloaded = DSparkDraftModel.from_pretrained(trained[name])
+                        self.assertIs(
+                            reloaded.config.dflash_config["sample_from_anchor"], False
+                        )
+
     def test_warm_start_and_untouched_test(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

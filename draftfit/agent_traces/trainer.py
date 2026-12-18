@@ -155,6 +155,36 @@ def _device(profile, settings):
     return device
 
 
+def _warm_start(draft, base_draft, profile):
+    config = draft.config
+    from draftfit.training.model_loading import (
+        load_draft_config_source,
+        warm_start_draft_model,
+    )
+
+    source_config = load_draft_config_source(str(base_draft))
+    if (
+        source_config.architectures != config.architectures
+        or source_config.block_size != config.block_size
+        or source_config.dflash_config.get("target_layer_ids") != draft.target_layer_ids
+        or source_config.dflash_config.get("mask_token_id") != draft.mask_token_id
+    ):
+        raise ValueError(
+            "base draft uses a different DSpark architecture or capture layout"
+        )
+    method = source_config.dflash_config
+    if "sample_from_anchor" in method:
+        if type(method["sample_from_anchor"]) is not bool:
+            raise ValueError("sample_from_anchor must be a boolean")
+        config.dflash_config["sample_from_anchor"] = method["sample_from_anchor"]
+    if profile == "qwen3-4b-dspark":
+        config.speculators_target_model_path = TARGET
+        config.speculators_target_revision = REVISION
+    warm_start_draft_model(
+        draft, str(base_draft), draft_config=config, strategy="dspark"
+    )
+
+
 def _models(profile, device, base_draft, settings):
     with torch.random.fork_rng(devices=[]):
         torch.default_generator.manual_seed(29)
@@ -165,28 +195,7 @@ def _models(profile, device, base_draft, settings):
             teacher.to(device=device, dtype=torch.bfloat16)
         draft = DSparkDraftModel(config).to(device=teacher.device, dtype=teacher.dtype)
     if base_draft is not None:
-        from draftfit.training.model_loading import (
-            load_draft_config_source,
-            warm_start_draft_model,
-        )
-
-        source_config = load_draft_config_source(str(base_draft))
-        if (
-            source_config.architectures != config.architectures
-            or source_config.block_size != config.block_size
-            or source_config.dflash_config.get("target_layer_ids")
-            != draft.target_layer_ids
-            or source_config.dflash_config.get("mask_token_id") != draft.mask_token_id
-        ):
-            raise ValueError(
-                "base draft uses a different DSpark architecture or capture layout"
-            )
-        if profile == "qwen3-4b-dspark":
-            config.speculators_target_model_path = TARGET
-            config.speculators_target_revision = REVISION
-        warm_start_draft_model(
-            draft, str(base_draft), draft_config=config, strategy="dspark"
-        )
+        _warm_start(draft, base_draft, profile)
     teacher.eval().requires_grad_(False)
     capture = OfflineTransformersCapture(teacher)
     capture.set_capture_layers(draft.target_layer_ids, capture_method="dspark")
@@ -199,6 +208,7 @@ def _models(profile, device, base_draft, settings):
         attention_backend="sdpa",
         num_anchors=settings.get("num_anchors", 8 if profile == "tiny-cpu" else 64),
         anchor_sampling="uniform",
+        sample_from_anchor=draft.config.dflash_config.get("sample_from_anchor", True),
     )
     return teacher, tokenizer, draft, capture, wrapper
 
