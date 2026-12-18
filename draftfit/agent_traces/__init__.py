@@ -1,1 +1,1 @@
-"""Local agent trace collection and workload adaptation."""
+"""Agent call ingestion, replay data and client protocol adapters."""

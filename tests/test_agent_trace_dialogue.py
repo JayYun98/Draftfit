@@ -42,7 +42,9 @@ class DialogueTest(unittest.TestCase):
         engine = SimpleNamespace(info={"mode": "greedy-text", "model": "local"})
         with (
             tempfile.TemporaryDirectory() as temp,
-            patch("draftfit.agent_traces.engine.Engine", return_value=engine) as load,
+            patch(
+                "draftfit.application.trace_serving.load_engine", return_value=engine
+            ) as load,
             patch("draftfit.agent_traces.clients.chat", side_effect=use),
         ):
             with (

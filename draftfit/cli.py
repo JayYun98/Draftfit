@@ -180,7 +180,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "validate": "validate",
     }
     if argv[:1] == ["trace"]:
-        from draftfit.agent_traces.commands import main as trace_main
+        from draftfit.application.trace_cli import main as trace_main
 
         return trace_main(argv[1:]) or 0
     if argv[:1] == ["capture"]:

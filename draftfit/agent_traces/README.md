@@ -1,4 +1,18 @@
-# Agent trace trainer and evaluation contract
+# Agent calls and replay data
+
+This package supplies calls, loss masks, session assignments, client profiles
+and transport adapters. The application chooses the recipe and injects the
+model session into the HTTP adapter. Training, inference and model export
+are implemented by the shared Draftfit modules. See the
+[runtime boundaries](../../docs/reports/agent-trace-local-serving.md#shared-runtime-and-compatibility).
+
+## Training and evaluation contract
+
+```python
+from draftfit.application.trace_training import train_batch
+```
+
+The original `draftfit.agent_traces.trainer` import still forwards to this function.
 
 Call `train_batch(calls, "tiny-cpu", output)` for the offline CPU acceptance
 run. For Qwen3-4B use a JSON recipe path with the following contents; resolve

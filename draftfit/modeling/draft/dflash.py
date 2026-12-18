@@ -508,6 +508,29 @@ class DFlashDraftModel(Qwen3PreTrainedModel):
             )
         return self.norm(hidden_states)
 
+    def propose_block(
+        self,
+        target,
+        block,
+        target_hidden,
+        position_ids,
+        draft_cache,
+        start,
+        *,
+        noise_embedding,
+    ):
+        """Fill tokens after the anchor, retaining only committed KV positions."""
+        draft_hidden = self(
+            target_hidden=target_hidden,
+            noise_embedding=noise_embedding,
+            position_ids=position_ids,
+            past_key_values=draft_cache,
+            use_cache=True,
+            is_causal=False,
+        )
+        draft_cache.crop(start)
+        block[:, 1:] = self._sample_draft_tokens(target, draft_hidden, block)
+
     @torch.inference_mode()
     def spec_generate(
         self,
@@ -554,27 +577,20 @@ class DFlashDraftModel(Qwen3PreTrainedModel):
         )
 
         # Decode stage
-        acceptance_lengths = []
         start = input_ids.shape[1]
         while start < max_length:
             block_output_ids = output_ids[:, start : start + block_size].clone()
             block_position_ids = position_ids[:, start : start + block_size]
-            noise_embedding = target.model.embed_tokens(block_output_ids)
-            draft_hidden = self(
-                target_hidden=target_hidden,
-                noise_embedding=noise_embedding,
-                position_ids=position_ids[
+            self.propose_block(
+                target,
+                block_output_ids,
+                target_hidden,
+                position_ids[
                     :, past_key_values_draft.get_seq_length() : start + block_size
                 ],
-                past_key_values=past_key_values_draft,
-                use_cache=True,
-                is_causal=False,
-            )
-            past_key_values_draft.crop(start)
-            block_output_ids[:, 1:] = self._sample_draft_tokens(
-                target,
-                draft_hidden,
-                block_output_ids,
+                past_key_values_draft,
+                start,
+                noise_embedding=target.model.embed_tokens(block_output_ids),
             )
 
             output = target(
@@ -603,14 +619,14 @@ class DFlashDraftModel(Qwen3PreTrainedModel):
             target_hidden = extract_context_feature(
                 output.hidden_states, self.target_layer_ids
             )[:, : acceptance_length + 1, :]
-            acceptance_lengths.append(acceptance_length + 1)
             if stop_token_ids is not None and any(
-                stop_token_id in output_ids[:, num_input_tokens:]
+                stop_token_id in output_ids[:, num_input_tokens : start + 1]
                 for stop_token_id in stop_token_ids
             ):
                 break
-        output_ids = output_ids[:, :max_length]
-        output_ids = output_ids[:, output_ids[0] != self.mask_token_id]
+        # The target may emit the mask ID itself. Only positions beyond
+        # the committed prefix are padding; never filter tokens by value.
+        output_ids = output_ids[:, : min(start + 1, max_length)]
         if stop_token_ids is not None:
             stop_token_ids = torch.tensor(stop_token_ids, device=output_ids.device)
             stop_token_indices = torch.isin(

@@ -1,4 +1,4 @@
-"""Screen MPS trace exports for impossible AdamW confidence updates."""
+"""Screen MPS DSpark exports for impossible AdamW confidence updates."""
 
 from __future__ import annotations
 

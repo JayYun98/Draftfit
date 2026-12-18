@@ -1,12 +1,11 @@
-"""Resolve recorded training artifacts consistently for serving and comparison."""
+"""Check trace lineage, recorded session membership and input snapshots."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from .recipes import REVISION, TARGET
-from .storage import checkpoint_digest, file_digest, local_target_digest
+from draftfit.artifacts import file_digest
 
 
 def original(batch):
@@ -77,43 +76,6 @@ def assignment_history(receipt):
         ) from exc
 
 
-def _training(receipt):
-    training = receipt["training"]
-    output = Path(receipt["output"]).resolve()
-    if training.get("profile") == "tiny-cpu":
-        if Path(training["target"]).resolve() != output / "target":
-            raise ValueError("Invalid tiny target location.")
-        if (
-            "target_sha256" in receipt
-            and local_target_digest(output / "target") != receipt["target_sha256"]
-        ):
-            raise ValueError("Missing or mismatched tiny target digest.")
-    elif (training["target"], training["target_revision"]) != (TARGET, REVISION):
-        raise ValueError("Unsupported trace target or revision.")
-    return training
-
-
-def _export(receipt, name):
-    directory = Path(receipt["output"]).resolve() / name
-    if Path(receipt["training"][name]).resolve() != directory:
-        raise ValueError("Draft location differs from the training export.")
-    expected = receipt.get(name + "_sha256")
-    if not expected or checkpoint_digest(directory) != expected:
-        raise ValueError(
-            f"Missing or mismatched {name} digest. Check the batch or retrain."
-        )
-    training = receipt["training"]
-    if (
-        name == "checkpoint"
-        and training.get("device") == "mps"
-        and training.get("profile") != "tiny-cpu"
-    ):
-        from .head_updates import check_head_update
-
-        check_head_update(directory.parent, training["metrics"]["optimizer_steps"])
-    return directory, expected
-
-
 def legacy_selection(receipt):
     """Pre-ledger-digest selections recorded only a hash of the selected calls."""
     return (
@@ -142,58 +104,3 @@ def verify_snapshots(receipt, calls, lineage=None):
         raise ValueError(
             "Restore the original snapshot and its recorded digest."
         ) from exc
-
-
-def reusable(receipt):
-    """A complete match must still be replayable, evaluable and deployable."""
-    batch = Path(receipt["output"]).parent
-    try:
-        training = _training(receipt)
-        if training.get("profile") == "tiny-cpu" and not receipt.get("target_sha256"):
-            return False
-        verify_snapshots(receipt, batch / "calls.jsonl")
-        for name in ("baseline", "checkpoint"):
-            _export(receipt, name)
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    return True
-
-
-def serving_artifact(batch, arm, *, bundle=None, expected=None):
-    if expected is not None and arm != "adapted":
-        raise ValueError("Expected an adapted draft.")
-    if bundle is not None:
-        from .bundle import read_bundle
-
-        if arm != "adapted" or batch is not None:
-            raise ValueError("A bundle serves only the adapted draft.")
-        return read_bundle(bundle, expected)
-    if batch is None:
-        if arm != "target":
-            raise ValueError("Choose a completed batch to use a draft.")
-        return {"target": TARGET, "target_revision": REVISION}, None, None
-    receipt = original(batch)
-    training = _training(receipt)
-    if arm == "target":
-        return training, None, None
-    name = {"adapted": "checkpoint", "baseline": "baseline"}[arm]
-    directory, digest = _export(receipt, name)
-    if expected is not None and digest != expected:
-        raise ValueError("The batch no longer matches the installed draft.")
-    return training, directory, digest
-
-
-def comparison(batch, *, expected=None):
-    """Allow older evaluation receipts while checking all available export digests."""
-    receipt = original(batch)
-    if expected is not None and (
-        not expected or receipt.get("checkpoint_sha256") != expected
-    ):
-        raise ValueError("The batch no longer matches the selected draft.")
-    _training(receipt)
-    if "split_history_sha256" in receipt or "split_history" in receipt["training"]:
-        assignment_history(receipt)
-    for name in ("baseline", "checkpoint"):
-        if name + "_sha256" in receipt:
-            _export(receipt, name)
-    return (Path(receipt["output"]).parent / "calls.jsonl").read_bytes(), receipt

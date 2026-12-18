@@ -35,16 +35,15 @@ def _propose(target, draft, anchor, taps, draft_cache, start, remaining):
     positions = torch.arange(draft_cache.get_seq_length(), start + size, device=device)[
         None
     ]
-    hidden = draft(
-        target_hidden=torch.cat([taps[i] for i in draft.target_layer_ids], dim=-1),
+    draft.propose_block(
+        target,
+        block,
+        torch.cat([taps[i] for i in draft.target_layer_ids], dim=-1),
+        positions,
+        draft_cache,
+        start,
         noise_embedding=target.get_input_embeddings()(block),
-        position_ids=positions,
-        past_key_values=draft_cache,
-        use_cache=True,
-        is_causal=False,
     )
-    draft_cache.crop(start)
-    block[:, 1:] = draft._sample_draft_tokens(target, hidden, block)
     return block[:, : min(size, remaining + 1)]
 
 

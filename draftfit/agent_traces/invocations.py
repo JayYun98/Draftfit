@@ -8,7 +8,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .storage import encode, save
+from draftfit.artifacts import encode, save
+
 from .tokenization import Replay
 
 _ID_FIELDS = ("root_id", "session_id", "invocation_id", "attempt_id", "request_id")

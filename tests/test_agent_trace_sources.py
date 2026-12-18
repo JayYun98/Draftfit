@@ -21,6 +21,80 @@ class SourceTests(unittest.TestCase):
         self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         return read_calls(source, self.path)
 
+    def test_langfuse_envelopes_distinguish_messages_from_json_text(self):
+        user = msg("user", "ask")
+        reply = msg("assistant", "answer")
+        request = json.dumps({"systemPrompt": "instructions", "messages": [user]})
+        outputs = [
+            json.dumps({"choices": [{"message": reply, "finish_reason": "stop"}]}),
+            json.dumps([reply]),
+            json.dumps(reply),
+            '{"answer": 42}',
+            "{literal",
+        ]
+        records = [
+            dict(type="generation", id=i, input=request, output=out)
+            for i, out in enumerate(outputs)
+        ]
+        calls = list(
+            self.read(
+                "langfuse", dict(id="trace", sessionId="session", observations=records)
+            )
+        )
+        self.assertEqual(
+            [c["response"]["content"] for c in calls], ["answer"] * 3 + outputs[3:]
+        )
+        for i, call in enumerate(calls):
+            self.assertEqual(call["messages"], [msg("system", "instructions"), user])
+            self.assertEqual(
+                (call["trace_id"], call["session_id"], call["call_id"]),
+                ("trace", "session", str(i)),
+            )
+
+    def test_incomplete_observations_never_reuse_a_nearby_answer(self):
+        valid = dict(
+            type="GENERATION", input=[msg("user", "private")], output="complete"
+        )
+        bad = [
+            dict(level="ERROR"),
+            dict(input="unstructured private request"),
+            dict(output={"choices": []}),
+            dict(output={"choices": [{"finish_reason": "length"}]}),
+            dict(output=["private", "private"]),
+            dict(output={"stop_reason": "max_tokens"}),
+            dict(output=42),
+            dict(
+                output=msg(
+                    "assistant",
+                    [
+                        {"type": "tool_result", "id": str(i), "content": "private"}
+                        for i in range(2)
+                    ],
+                )
+            ),
+        ]
+        records = [{**valid, **fields, "id": i} for i, fields in enumerate(bad)]
+        records.extend([{"type": "SPAN"}, dict(valid, id="retry")])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", IncompleteCallWarning)
+            (retry,) = self.read("langfuse", dict(id="trace", data=records))
+        self.assertEqual(retry["call_id"], "retry")
+        self.assertEqual(len(caught), len(bad))
+        for warning in caught:
+            self.assertIs(warning.category, IncompleteCallWarning)
+            self.assertNotIn("private", str(warning.message))
+
+    def test_malformed_documents_reject_trailing_or_ambiguous_content(self):
+        path = self.path.with_suffix(".json")
+        for document in ("42", "[42]", "[{}{}]", "[{},]", "[]{}", '[{"private":'):
+            with (
+                self.subTest(document=document),
+                self.assertRaises(ValueError) as error,
+            ):
+                path.write_text(document)
+                list(read_calls("langfuse", path))
+            self.assertNotIn("private", str(error.exception))
+
     def test_codex_parallel_calls_and_outputs(self):
         def item(typ, **payload):
             return {"type": "response_item", "payload": dict(type=typ, **payload)}

@@ -79,7 +79,8 @@ DOCUMENTS = (
 )
 
 
-def _root():
+def asset_root():
+    """Return the resource root for bundled or checkout recipes and guides."""
     bundled = files(__package__).joinpath("_data")
     if bundled.is_dir():
         return bundled
@@ -102,7 +103,7 @@ def _walk(node, prefix):
 
 def list_assets():
     """Return bundled relative names, preserving paths referenced by recipes."""
-    root = _root()
+    root = asset_root()
     return [
         name
         for directory in ("configs", "examples/configs")
@@ -114,7 +115,7 @@ def export_assets(destination):
     """Export into a new directory; never overwrite a user's customized recipe."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
-    root = _root()
+    root = asset_root()
     for name in list_assets():
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)

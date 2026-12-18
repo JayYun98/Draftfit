@@ -7,16 +7,14 @@ from dataclasses import dataclass
 from secrets import token_hex
 from time import perf_counter
 
-from .artifacts import load_draft, load_target
-from .decoder import configure_reference, decode, verifier_mode
+from draftfit.artifacts import encode
+from draftfit.data.qwen3_4b import TARGET
+
 from .functions import definitions, proposal
 from .invocation import messages_for
 from .native import completion_evidence
 from .protocols import prefix_for
-from .receipts import serving_artifact
-from .recipes import TARGET
 from .replies import Answer
-from .storage import encode
 from .tokenization import prompt_ids
 
 
@@ -52,35 +50,12 @@ def model_input(client, request, *, tools=False):
 
 
 class Engine:
-    def __init__(
-        self, batch, arm, device, max_tokens, max_prompt, *, bundle=None, expected=None
-    ):
-        configure_reference(device)
-        training, path, sha = serving_artifact(
-            batch, arm, bundle=bundle, expected=expected
-        )
-        self.target, self.tokenizer = load_target(training, device)
-        self.draft = load_draft(path, self.target.dtype).to(device) if path else None
-        self.max_tokens = max_tokens
-        self.max_prompt = max_prompt
-        self.info = {
-            "model": (
-                "draftfit-tiny" if training.get("profile") == "tiny-cpu" else TARGET
-            ),
-            "revision": training["target_revision"],
-            "arm": arm,
-            "draft_sha256": sha,
-            "device": device,
-            "verification": verifier_mode(device),
-            "max_tokens": max_tokens,
-            "max_prompt": max_prompt,
-            "mode": "greedy-text",
-        }
-        eos = self.target.generation_config.eos_token_id
-        self.stops = set(eos if isinstance(eos, list) else [eos]) | {
-            self.tokenizer.eos_token_id
-        }
-        self.stops.discard(None)
+    def __init__(self, session, info):
+        self.session = session
+        self.info = info
+        self.tokenizer = session.tokenizer
+        self.max_tokens = info["max_tokens"]
+        self.max_prompt = info["max_prompt"]
 
     def _budget(self, request, ids):
         requested = next(
@@ -94,14 +69,7 @@ class Engine:
         if type(requested) is not int or requested < 1:
             raise ValueError("Expected a positive token budget.")
         budget = min(requested, self.max_tokens)
-        limit = self.target.config.max_position_embeddings
-        if self.draft is not None:
-            limit = (
-                min(limit, self.draft.config.max_position_embeddings)
-                - self.draft.block_size
-                + 2
-            )
-        if not ids or len(ids) > self.max_prompt or len(ids) + budget > limit:
+        if len(ids) > self.max_prompt:
             raise ValueError("Request exceeds the local context budget.")
         return budget
 
@@ -112,10 +80,7 @@ class Engine:
         prompt = model_input(client, request, tools=tools)
         ids = prompt_ids(prompt, self.tokenizer)
         budget = self._budget(request, ids)
-        tokens, rounds, seconds = decode(
-            self.target, self.draft, ids, budget, stops=self.stops
-        )
-        stopped = tokens[-1] in self.stops
+        tokens, rounds, seconds, stopped = self.session.generate(ids, budget)
         visible = tokens[:-1] if stopped else tokens
         text = self.tokenizer.decode(
             visible, skip_special_tokens=False, clean_up_tokenization_spaces=False

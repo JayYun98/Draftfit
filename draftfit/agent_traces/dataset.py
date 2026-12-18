@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from draftfit.artifacts import encode, save
+
 from .formats import EXTENSIONS
 from .selection import select_calls
-from .storage import CallSnapshot, encode, save
+from .storage import CallSnapshot
 from .team import check_member_path
 
 

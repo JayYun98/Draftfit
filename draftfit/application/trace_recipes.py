@@ -4,15 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-TARGET = "Qwen/Qwen3-4B"
-REVISION = "1cfa9a7208912126459214e8b04321603b3df60c"
-NATIVE_LIMIT = 4096
-
-
-def target_tokenizer():
-    from transformers import AutoTokenizer
-
-    return AutoTokenizer.from_pretrained(TARGET, revision=REVISION)
+from draftfit.data.qwen3_4b import NATIVE_LIMIT
 
 
 class RecipeName(str, Enum):

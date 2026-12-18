@@ -8,10 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from draftfit.artifacts import encode
+
 from .clients import health
 from .profiles import PROFILES, binary
-from .receipts import serving_artifact
-from .storage import encode
 
 
 def _installed_python():
@@ -100,27 +100,27 @@ def _shortcuts(dest, server, common, pin, launch):
         )
 
 
-def _source(args):
+def _source(args, resolve_artifact):
     if args.bundle:
         if not args.device:
             raise ValueError("Select --device for the recipient machine.")
-        _, folder, digest = serving_artifact(
+        _, folder, digest = resolve_artifact(
             None, "adapted", bundle=args.bundle, expected=args.expect_draft
         )
         return "--bundle", folder, digest, args.device
     batch = args.batch.expanduser().resolve(strict=True)
-    training, _, digest = serving_artifact(batch, "adapted", expected=args.expect_draft)
+    training, _, digest = resolve_artifact(batch, "adapted", expected=args.expect_draft)
     return "--batch", batch, digest, args.device or training["device"]
 
 
-def install(args):
+def install(args, resolve_artifact):
     if not 1 <= args.port <= 65535:
         raise ValueError("Use a port from 1 to 65535.")
     for name, path in args.binaries.items():
         if not shutil.which(path):
             raise ValueError(f"Expected an executable file for {name}.")
     python = _installed_python()
-    option, origin, digest, device = _source(args)
+    option, origin, digest, device = _source(args, resolve_artifact)
     if device not in {"cpu", "mps", "cuda"}:
         raise ValueError("Choose an available device.")
     dest = args.output.expanduser().absolute()

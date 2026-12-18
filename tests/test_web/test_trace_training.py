@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from draftfit.agent_traces.recipes import REVISION, TARGET
+from draftfit.data.qwen3_4b import REVISION, TARGET
 from draftfit.web.server import create_app
 
 API = "/api/trace-training"
@@ -253,3 +253,48 @@ def test_recipe_catalog_and_existing_schedule_payloads(tmp_path):
         assert (
             client.put(API + "/schedule", json={"recipe": "unknown"}).status_code == 422
         )
+
+
+def test_workspace_trains_and_reuses_through_the_application_module(
+    tmp_path, monkeypatch
+):
+    """Exercise the actual child process; a valid job record alone is insufficient."""
+    import sys
+
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    project = Path(__file__).resolve().parents[2]
+    monkeypatch.setenv("DRAFTFIT_TRAINER_PYTHON", sys.executable)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    app = create_app(project, tmp_path / "private state", allow_local_execution=True)
+    source = "examples/data/agent_traces/three-sessions.jsonl"
+
+    def run(client):
+        job = client.post(API + "/run")
+        job.raise_for_status()
+        ident = job.json()["id"]
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            runs = client.get(API).json()["runs"]
+            row = next(item for item in runs if item["id"] == ident)
+            if row["status"] not in ("queued", "running", "cancelling"):
+                return row
+            time.sleep(0.1)
+        pytest.fail("The trace batch worker did not finish")
+
+    with TestClient(app) as client:
+        login(client)
+        client.post(
+            API + "/sources", json={"kind": "transcript", "path": source}
+        ).raise_for_status()
+        client.put(API + "/schedule", json={"recipe": "tiny-cpu"}).raise_for_status()
+        first = run(client)
+        assert first["status"] == "succeeded", first
+        assert first["metrics"]["optimizer_steps"] > 0
+        assert first["sessions"] == {"train": 1, "eval": 1, "test": 1}
+        assert (Path(first["checkpoint"]) / "model.safetensors").is_file()
+        reused = run(client)
+        assert reused["status"] == "unchanged"
+        assert reused["checkpoint"] == first["checkpoint"]
+        assert reused["metrics"] == first["metrics"]

@@ -5,8 +5,8 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .recipes import REVISION, TARGET
-from .storage import checkpoint_digest, save
+from draftfit.artifacts import checkpoint_digest, save
+from draftfit.data.qwen3_4b import REVISION, TARGET
 
 _MODEL_FILES = ("config.json", "model.safetensors")
 _DESCRIPTOR = "bundle.json"
@@ -58,15 +58,14 @@ def read_bundle(directory, expected):
     return {"target": TARGET, "target_revision": REVISION}, directory, expected
 
 
-def publish(batch, destination, verified):
-    """Offer only the production draft; never copy a batch tree or a target."""
-    batch = batch.expanduser().resolve(strict=True)
-    training, source, digest = verified
-    if training.get("profile") != "qwen3-4b-dspark":
-        raise ValueError("Only pinned Qwen3-4B DSpark batches are portable.")
+def publish(source: Path, destination: Path, digest: str):
+    """Copy only a pinned draft and validate it before publication."""
+    source = source.resolve(strict=True)
     destination = destination.expanduser().resolve()
-    if any(destination.is_relative_to(root) for root in (batch, source.parent.parent)):
-        raise ValueError("Choose a bundle location outside the training batch.")
+    if destination.is_relative_to(source):
+        raise ValueError("Choose a separate bundle location.")
+    if checkpoint_digest(source) != digest:
+        raise ValueError("Bundle digest mismatch. Restore the original checkpoint.")
     if destination.exists():
         raise ValueError("Choose a new bundle folder.")
     _files(source, _MODEL_FILES)

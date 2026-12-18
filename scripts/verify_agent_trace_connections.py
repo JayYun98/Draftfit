@@ -448,7 +448,7 @@ def main():
     root = Path(mkdtemp(prefix="draftfit-connections-")).resolve()
     print("Private evidence:", root, flush=True)
     failures = []
-    from draftfit.agent_traces.trainer import train_batch
+    from draftfit.application.trace_training import train_batch
 
     for client in args.clients:
         try:

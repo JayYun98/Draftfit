@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 
+from draftfit.data.qwen3_4b import REVISION, TARGET
+
 from .functions import proposal
-from .recipes import REVISION, TARGET
 
 
 def template_digest(tokenizer):

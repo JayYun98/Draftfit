@@ -10,9 +10,11 @@ from pathlib import Path
 import torch
 import transformers
 
-from draftfit.agent_traces import artifacts, decoder
-from draftfit.agent_traces import evaluation as ev
-from draftfit.agent_traces.receipts import comparison
+from draftfit.application import trace_evaluation as ev
+from draftfit.application.trace_artifacts import comparison
+from draftfit.inference import dspark as artifacts
+from draftfit.inference import speculative as decoder
+from draftfit.modeling.draft import dflash
 
 KEY = "birch-7241"
 CATALOG = {KEY: "K9F-318"}
@@ -164,6 +166,7 @@ def main():
                         Path(ev.__file__),
                         Path(artifacts.__file__),
                         Path(decoder.__file__),
+                        Path(dflash.__file__),
                     )
                 },
                 weights={

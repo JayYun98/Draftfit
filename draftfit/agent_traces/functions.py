@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from .storage import encode
+from draftfit.artifacts import encode
 
 _NAME = re.compile(r"[a-zA-Z0-9_-]{1,128}")
 

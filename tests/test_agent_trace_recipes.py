@@ -4,14 +4,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from draftfit.agent_traces.recipes import (
-    REVISION,
-    TARGET,
+from draftfit.application.trace_recipes import (
     RecipeName,
     recipe_catalog,
     resolve_recipe,
-    target_tokenizer,
 )
+from draftfit.data.qwen3_4b import REVISION, TARGET, target_tokenizer
 
 
 class RecipeTests(unittest.TestCase):

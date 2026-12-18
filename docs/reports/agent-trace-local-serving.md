@@ -111,8 +111,8 @@ shadow check on the same gradients. The trainer and loader check the
 confidence update before publishing or using an adapted MPS draft.
 This bound checks the observed failure, not overall model quality.
 
-The trace package separates ingestion, assignment history, replay,
-optimization, decoding, serving and client launch. In the spirit of the
+At `eb5be4d`, the trace package separated ingestion, assignment history,
+replay, optimization, decoding, serving and client launch. In the spirit of the
 small functions and single responsibility guidance in Robert C. Martin's
 *Clean Code*, chapter 3, we tracked the largest functions and their
 branching. The two thresholds are **local review flags**, not rules from
@@ -143,3 +143,106 @@ The import test also checks transitive dependencies, including the rule
 that dataset handling cannot depend on the trainer or server. An independent
 package scan found no new cyclic edges or violations of the selected
 trace boundaries. These checks do not prove semantic independence.
+
+## Shared runtime and compatibility
+
+The starting point for this second change is `eb5be4d` (the 45-module package
+above). The public `draftfit trace` commands and saved receipt formats still
+work. An older implementation fingerprint triggers one fresh fit while keeping
+the session ledger. Repeating the same job on this version reuses the checked
+exports. For commands and rollback, see the [quickstart](../AGENT_TRACE_QUICKSTART.md).
+
+| Owner | What crosses the boundary |
+| --- | --- |
+| `agent_traces` | Normalized calls, lineage, selection, session partitions, token windows and loss masks. Also agent protocols, HTTP capture, profiles and local launchers. |
+| `application/trace_*` | CLI and web job composition, recipe selection, verified batch paths, deployment and evaluation reports. Inject a model session into the agent transport. |
+| `training/dspark_replay` | Consume groups of windows with IDs and masks. Reuse frozen target capture, `TrainBatch`, the DSpark provider, its training strategy and `TrainerCore`. One local AdamW step per window; average within each call before averaging calls. |
+| `inference/dspark` and `inference/speculative` | Load the model session and verify proposals for live requests and replay. Standard generation and bounded decoding share the draft model's `propose_block`. |
+| `export/to_hf` and `export/dspark_bundle` | Save materialized weights with the common HF writer. Check reloaded tensors before publication. Bundle the pinned model without the training records. |
+
+Three forwarding modules keep the existing Python imports for `train_batch`
+and `train_dataset` and the `python -m` entry points for `batch` and
+`evaluation`. Use `draftfit.application.trace_training` for new Python callers.
+Internal helpers such as the former trace decoder and bundle module moved;
+they are not compatibility entry points. The local runner uses an unwrapped
+single-device backend. It does not launch a distributed job or resume optimizer state.
+
+### Dependency comparison
+
+| Static Python measurement | Before | After |
+| --- | ---: | ---: |
+| Adapter modules / lines | 45 / 7,136 | 39 / 5,310 |
+| Adapter import edges | 126 | 72 |
+| Maximum outgoing edges in an adapter | 17 | 7 |
+| Adapter modules importing PyTorch | 5 | 0 |
+| Functions / longest function in lines | 314 / 69 | 240 / 60 |
+| Expanded inventory: modules / lines | 52 / 9,777 | 59 / 10,004 |
+| Expanded import edges / maximum outgoing edges | 134 / 17 | 150 / 10 |
+| Cycles detected in either inventory | No | No |
+
+Each edge is a distinct ordered pair of modules in the selected inventory.
+The AST scan includes relative, conditional and function-local imports, not
+runtime resolution of strings. The expanded inventory includes all adapter
+files, the new owners and the complete shared product files edited here,
+including CLI, web scheduling, assets and DFlash. It counts the same existing
+shared files on both revisions. The adapter lost 54 edges (42.9%); explicit
+composition and shared helpers added 16 edges net across the larger scope.
+See `scripts/trace_dependencies.py` for the file list. The public CPU suite
+rejects direct execution imports in adapters, reverse imports from the core,
+cycles in these inventories and indirect dependencies on forwarding modules.
+
+```sh
+python scripts/trace_dependencies.py eb5be4d
+python scripts/trace_dependencies.py
+python scripts/trace_structure.py
+python -m unittest tests.test_trace_layering
+python -m scripts.trace_coverage
+```
+
+Run the last command from a checkout with the CPU test dependencies, web
+dependencies, pytest, httpx and coverage.py 7.16.2. It combines subprocess
+and web worker data, requires every inventoried file in the report, and
+fails if line, branch or combined coverage is at or below 80% in either
+scope. These percentages are for the selected product modules, not the
+entire repository or a per-file minimum.
+
+| Local coverage (Python 3.12) | Lines | Branches | Combined |
+| --- | ---: | ---: | ---: |
+| Prior adapter, 88 tests | 87.86% | 76.41% | 84.71% |
+| Adapter, 39 files | 92.35% | 84.34% | 90.08% |
+| Expanded, 59 files | 90.15% | 82.08% | 88.04% |
+
+The new run used 309 unittest cases (4 CUDA skips) and 14 web tests.
+The suites differ because we added both failure and compatibility tests.
+Subprocess scheduling can change a few covered lines between runs.
+
+### Equivalence checks
+
+We used synthetic tasks and local artifacts. Each replay compares target-only,
+original and adapted arms; repeated trials are not additional independent tasks.
+The comparison excludes elapsed time, run paths and implementation fingerprints.
+
+| Paired run | Training inputs | Compared outputs |
+| --- | --- | --- |
+| Tiny CPU | Three members, six calls; two updates | Same weights, losses, session split, unchanged reuse and all 12 measurement records |
+| Qwen3-4B MPS, personal | Four captured Pi calls in three sessions; one update | Same exported weights and losses; one held-out prompt × five trials × three arms, 15/15 identical records |
+| Qwen3-4B MPS, team | Two contributors, 19 calls in ten sessions; 14 updates | Same 62 exported tensors and losses in paired fits; three held-out prompts × five trials × three arms, 45/45 identical records |
+
+For the team run we compared two new fits using the same cached weights,
+environment and input order. An older archived run differs by one BF16
+value from the new control. Exact equality in the paired run is not a
+guarantee of deterministic training across runs. The HTTP and replay
+verifier still uses sequential checks on MPS. These checks measure
+compatibility, not a speed improvement or task quality.
+
+A fresh wheel served the earlier portable team bundle. Pi, Hermes, Codex,
+Claude Code and OpenCode each recalled a random value on a follow-up.
+The service counted 13 requests, with capture disabled and zero stored.
+The wheel check rejects obsolete adapter modules from incremental builds;
+use a clean build directory after removing modules.
+
+One intentional fix affects the ordinary DFlash generation API: an actual
+mask token ID in the prompt or output is retained. Only unused positions
+are discarded. A regression compares generation to the greedy target,
+including that case. CUDA, distributed fitting, vLLM and SGLang execution
+were not exercised by this local comparison.

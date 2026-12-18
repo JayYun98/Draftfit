@@ -10,9 +10,11 @@ from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from draftfit.artifacts import encode, file_digest
+
 from .lineage import split_call_sessions
 from .receipts import assignment_history, legacy_selection, original, verify_snapshots
-from .storage import CallSnapshot, encode, file_digest
+from .storage import CallSnapshot
 from .tokenization import prompt_agreement, tokenize_call
 
 
@@ -238,7 +240,7 @@ def _dataset(args):
 def main(argv=None):
     from transformers import AutoTokenizer
 
-    from .recipes import REVISION, TARGET
+    from draftfit.data.qwen3_4b import REVISION, TARGET
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("calls", type=Path, help="Selected canonical calls JSONL")

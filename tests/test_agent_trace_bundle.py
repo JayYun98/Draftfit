@@ -8,8 +8,8 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from draftfit.agent_traces.recipes import REVISION, TARGET
-from draftfit.agent_traces.storage import checkpoint_digest, save
+from draftfit.artifacts import checkpoint_digest, save
+from draftfit.data.qwen3_4b import REVISION, TARGET
 from tests.test_agent_trace_serving import cli
 
 

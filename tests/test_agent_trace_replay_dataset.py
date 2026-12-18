@@ -8,12 +8,14 @@ from unittest.mock import patch
 
 from draftfit.agent_traces.replay_dataset import ReplayDataset, main
 from draftfit.agent_traces.selection import write_examples
-from draftfit.agent_traces.storage import CallSnapshot, file_digest, save
-from draftfit.agent_traces.trainer import _tiny_models, train_dataset
+from draftfit.agent_traces.storage import CallSnapshot
+from draftfit.agent_traces.trainer import train_dataset
 from draftfit.algorithms.common.dflash_family_model import OnlineDSparkModel
+from draftfit.artifacts import file_digest, save
 from draftfit.data.prompt_builder import prepare_prompt_tasks
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 from draftfit.offline_capture.transformers import OfflineTransformersCapture
+from draftfit.training.dspark_replay import _tiny_models
 
 
 def call(session, ident, reply, **extra):

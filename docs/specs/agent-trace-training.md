@@ -92,9 +92,13 @@ python -m draftfit.agent_traces.selection all-calls.jsonl long-text.jsonl --min-
 | Format adapters | Convert each producer's output to a normalized call. Preserve custom tools, reasoning blocks, original token evidence, fidelity and source lineage. |
 | Dataset preparation | Deduplicate calls, select text, assign related sessions together, and render training windows and masks. Both the trainer and [pretokenized export](../AGENT_TRACE_REPLAY_EXPORT.md) consume the same window iterator. |
 | Workspace scheduler | Persist source registrations and deadlines, acquire the shared job slot, and launch a manifest. |
-| Recipe registry and trainer | The registry supplies the target and recipe settings. The trainer consumes prepared partitions, computes gradients and writes checkpoints. |
+| Application | Compose CLI and web jobs, validate recipes and receipts, and pass prepared sample groups to the local trainer. Publish the verified result with its session history. |
+| Training and export | The DSpark strategy and trainer consume token windows without agent records. The HF writer saves and verifies draft weights. The bundle exporter packages only the model and its manifest. |
 | Verification and serving | Receipts verify checkpoints and assignment history. The same decoder runs evaluation and serving. The local HTTP adapter owns recording, request limits and the listener lifecycle. |
 | Client profiles and installation | Per-client options stay in profiles. Clients manage isolated conversations and verify request receipts. Installation creates local shortcuts; a bundle contains model files and metadata only. |
+
+See [runtime ownership and validation](../reports/agent-trace-local-serving.md#shared-runtime-and-compatibility)
+for the enforced dependency rules and comparison with the previous implementation.
 
 Existing manifests, receipts and saved schedules retain their format. The changed
 training implementation invalidates the old reuse fingerprint once. Subsequent

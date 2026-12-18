@@ -13,8 +13,9 @@ from draftfit.agent_traces.tokenization import (
     prompt_ids,
     tokenize_call,
 )
-from draftfit.agent_traces.trainer import _tiny_models, train_batch
+from draftfit.agent_traces.trainer import train_batch
 from draftfit.modeling.draft.dspark import DSparkDraftModel
+from draftfit.training.dspark_replay import _tiny_models
 
 
 def calls():
@@ -36,12 +37,84 @@ def calls():
 
 
 class TraceTrainingTest(unittest.TestCase):
+    def test_invalid_training_inputs_fail_before_render_or_capture(self):
+        call = calls()[0]
+        for overrides, error, reason in (
+            (dict(messages=[]), ValueError, "nonempty"),
+            (dict(response={"role": "user"}), ValueError, "assistant"),
+            (dict(response={"content": ""}), ValueError, "empty"),
+            (
+                dict(response={"content": [{"type": "tool_result", "id": "r"}]}),
+                ValueError,
+                "one assistant",
+            ),
+            (dict(template_kwargs=[]), TypeError, "template kwargs"),
+            (
+                dict(messages=[{"role": "user", "content": [{"type": "image"}]}]),
+                TypeError,
+                "multimodal",
+            ),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(error, reason):
+                tokenize_call({**call, **overrides}, None, 100)
+        with self.assertRaisesRegex(ValueError, "four"):
+            tokenize_call(call, None, 3)
+        with self.assertRaisesRegex(ValueError, "nonnegative"):
+            prompt_agreement([1], [True])
+
+    def test_template_must_preserve_prompt_and_adjacent_labels(self):
+        class Template:
+            completion = []
+
+            def apply_chat_template(self, messages, *, add_generation_prompt, **kwargs):
+                self.first = messages[0]
+                return [3, 4] if add_generation_prompt else self.completion
+
+        renderer = Template()
+        call = calls()[0]
+        call["messages"].insert(0, {"role": "developer", "content": "policy"})
+        for rendered, reason in (
+            ([3, 5, 6, 7], "preserve"),
+            ([3, 4, 6], "consecutive"),
+        ):
+            renderer.completion = rendered
+            with self.assertRaisesRegex(ValueError, reason):
+                tokenize_call(call, renderer, 5)
+        renderer.completion = [3, 4, 6, 7]
+        replay = tokenize_call(call, renderer, 5)
+        self.assertEqual(renderer.first, {"role": "system", "content": "policy"})
+        self.assertEqual(replay.loss_mask, [0, 0, 1, 1])
+        with self.assertRaisesRegex(ValueError, "four"):
+            list(replay.windows(3))
+
+    def test_recipe_errors_do_not_create_an_output(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            recipe, destination = root / "recipe.json", root / "out"
+            with self.assertRaisesRegex(ValueError, "recipe JSON"):
+                train_batch(calls(), str(recipe), destination)
+            base = dict(recipe="qwen3-4b-dspark", base_draft=".")
+            for bad, reason in (
+                (dict(recipe="unknown"), "recipe"),
+                (dict(extra=True), "recipe"),
+                (dict(max_steps=True), "positive integer"),
+                (dict(trainable="all_heads"), "trainable"),
+            ):
+                recipe.write_text(json.dumps({**base, **bad}))
+                with self.assertRaisesRegex(ValueError, reason):
+                    train_batch(calls(), str(recipe), destination)
+                self.assertFalse(destination.exists())
+            destination.write_text("existing")
+            with self.assertRaises(FileExistsError):
+                train_batch(calls(), "tiny-cpu", destination)
+            self.assertEqual(destination.read_text(), "existing")
+
     def test_finite_corruption_cannot_be_served_even_with_a_matching_digest(self):
         from safetensors.torch import save_file
 
-        from draftfit.agent_traces.receipts import serving_artifact
-        from draftfit.agent_traces.recipes import REVISION, TARGET
-        from draftfit.agent_traces.storage import checkpoint_digest
+        from draftfit.application.trace_artifacts import serving_artifact
+        from draftfit.artifacts import checkpoint_digest
+        from draftfit.data.qwen3_4b import REVISION, TARGET
 
         with tempfile.TemporaryDirectory() as tmp:
             batch = Path(tmp)
@@ -81,8 +154,8 @@ class TraceTrainingTest(unittest.TestCase):
 
     def test_native_completion_keeps_noncanonical_bytes_and_its_real_stop(self):
         from draftfit.agent_traces.native import completion_evidence
-        from draftfit.agent_traces.recipes import TARGET
         from draftfit.agent_traces.tokenization import validate_snapshot
+        from draftfit.data.qwen3_4b import TARGET
 
         _, tokenizer, _ = _tiny_models()
         tokenizer.eos_token = tokenizer.convert_ids_to_tokens(255)
@@ -205,7 +278,7 @@ class TraceTrainingTest(unittest.TestCase):
         self.assertIn(inactive, restored["test"])
 
     def test_alignment_survives_both_draft_layouts_and_export(self):
-        from draftfit.agent_traces.trainer import _models
+        from draftfit.training.dspark_replay import _models
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

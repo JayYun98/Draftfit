@@ -17,14 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from draftfit.agent_traces.formats import SourceKind
 from draftfit.agent_traces.receipts import original
-from draftfit.agent_traces.recipes import (
-    REVISION,
-    TARGET,
+from draftfit.application.trace_recipes import (
     RecipeName,
     recipe_catalog,
     resolve_recipe,
 )
-from draftfit.agent_traces.storage import save
+from draftfit.artifacts import save
+from draftfit.data.qwen3_4b import REVISION, TARGET
 
 ACTIVE = ("queued", "running", "cancelling")
 
@@ -372,7 +371,14 @@ class TraceTraining:
         )
         return self.jobs.start(
             "trace-training",
-            [[self.engine.python, "-m", "draftfit.agent_traces.batch", str(manifest)]],
+            [
+                [
+                    self.engine.python,
+                    "-m",
+                    "draftfit.application.trace_batch",
+                    str(manifest),
+                ]
+            ],
             self.engine.project,
             metadata={"folder": relative},
             timeout=86400,

@@ -17,13 +17,15 @@ from draftfit.agent_traces.clients import _get, health
 from draftfit.agent_traces.engine import Engine, Generation, model_input
 from draftfit.agent_traces.functions import proposal
 from draftfit.agent_traces.protocols import ROUTES, Stream, reply_for
-from draftfit.agent_traces.recipes import TARGET
 from draftfit.agent_traces.replies import Answer, response_body
 from draftfit.agent_traces.serve import Service
 from draftfit.agent_traces.sources import read_calls
 from draftfit.agent_traces.tokenization import prompt_ids, tokenize_call
-from draftfit.agent_traces.trainer import _tiny_models
+from draftfit.application.trace_serving import load_engine
 from draftfit.cli import main
+from draftfit.data.qwen3_4b import TARGET
+from draftfit.inference.dspark import GreedySession
+from draftfit.training.dspark_replay import _tiny_models
 
 TOOL = {
     "type": "function",
@@ -76,6 +78,118 @@ def post(server, path, body, headers=None):
 
 
 class ServerTests(unittest.TestCase):
+    def test_session_ledger_validation_survives_the_move_out_of_training(self):
+        from draftfit.agent_traces.receipts import assignment_history
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "session-split.json"
+            active = dict(train=["first"], eval=["last"])
+            training = dict(split=active)
+            receipt = dict(output=temp, training=training)
+            self.assertEqual(assignment_history(receipt), active)  # pre-ledger
+            history = dict(train=["first", "expired"], eval=["last"], test=["future"])
+            path.write_text(json.dumps(history))
+            self.assertEqual(assignment_history(receipt), history)
+            for invalid in (
+                dict(train=["first"]),
+                dict(train="first", eval=["last"]),
+                dict(train=["first"], eval=["first"]),
+                dict(train=[], eval=["last"]),
+                dict(train=["last"], eval=["first"]),
+            ):
+                training["split"] = invalid
+                with (
+                    self.subTest(split=invalid),
+                    self.assertRaisesRegex(ValueError, "session-split"),
+                ):
+                    assignment_history(receipt)
+            training.update(
+                split=active, split_history=str(path.with_name("alternate.json"))
+            )
+            with self.assertRaisesRegex(ValueError, "session-split"):
+                assignment_history(receipt)
+
+    def test_serving_requires_an_unambiguous_source_and_the_recorded_target(self):
+        from draftfit.application.trace_artifacts import serving_artifact
+        from draftfit.data.qwen3_4b import REVISION, TARGET
+
+        self.assertEqual(
+            serving_artifact(None, "target"),
+            (dict(target=TARGET, target_revision=REVISION), None, None),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for batch, arm, options, reason in (
+                (None, "baseline", {}, "completed batch"),
+                (None, "target", {"expected": "0" * 64}, "adapted"),
+                (root, "adapted", {"bundle": root}, "bundle"),
+                (None, "target", {"bundle": root}, "bundle"),
+            ):
+                with self.subTest(arm=arm), self.assertRaisesRegex(ValueError, reason):
+                    serving_artifact(batch, arm, **options)
+            training = dict(target=TARGET, target_revision=REVISION)
+            receipt = dict(output=str(root / "training"), training=training)
+
+            def record():
+                (root / "result.json").write_text(json.dumps(receipt))
+
+            record()
+            self.assertEqual(serving_artifact(root, "target"), (training, None, None))
+            for overrides, reason in (
+                (dict(checkpoint=str(root / "other")), "Draft location"),
+                (dict(target_revision="mutable"), "Unsupported"),
+                (
+                    dict(profile="tiny-cpu", target=str(root / "other")),
+                    "target location",
+                ),
+            ):
+                receipt["training"] = {**training, **overrides}
+                record()
+                with self.assertRaisesRegex(ValueError, reason):
+                    serving_artifact(root, "adapted")
+            receipt.update(output=str(root / "other"))
+            record()
+            with self.assertRaisesRegex(ValueError, "training directory"):
+                serving_artifact(root, "target")
+
+    def test_engine_enforces_request_limits_before_running_the_session(self):
+        class Session:
+            tokenizer = SimpleNamespace(apply_chat_template=lambda *a, **kw: [3, 4])
+            budgets = []
+
+            def generate(self, ids, budget):
+                self.budgets.append(budget)
+                return [5], [], 0.1, False
+
+        session = Session()
+        session.tokenizer.decode = lambda *a, **kw: "partial"
+        info = dict(model=TARGET, max_tokens=8, max_prompt=2)
+        engine = Engine(session, info)
+        for params, reason in (
+            (dict(n=2), "one text"),
+            (dict(tool_choice="required"), "one text"),
+            (dict(tool_choice={"type": "function"}), "require a tool"),
+            (dict(max_tokens=0), "positive"),
+            (dict(max_output_tokens=True), "positive"),
+        ):
+            with (
+                self.subTest(params=params),
+                self.assertRaisesRegex(ValueError, reason),
+            ):
+                engine.generate("pi", {**QUESTION, **params})
+        with self.assertRaisesRegex(ValueError, "context budget"):
+            Engine(session, {**info, "max_prompt": 1}).generate("pi", QUESTION)
+        self.assertEqual(session.budgets, [])
+        for limits in (
+            dict(max_output_tokens=4),
+            dict(max_completion_tokens=5),
+            dict(max_tokens=20),
+        ):
+            response = engine.generate("pi", {**QUESTION, **limits}, tools=True)
+            self.assertEqual(response.stats["finish"], "length")
+            self.assertNotIn("native_completion", response.evidence)
+        self.assertEqual(session.budgets, [4, 5, 8])
+
     def test_three_members_train_reload_reuse_and_reject_corrupt_export(self):
         fixture = Path("examples/data/agent_traces/message-trace.json")
         with tempfile.TemporaryDirectory() as temp:
@@ -124,8 +238,17 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(arm["parity"], arm["requests"])
             prompt = {**QUESTION, "max_tokens": 6}
             output = []
+            args = SimpleNamespace(
+                batch=reused,
+                bundle=None,
+                device="cpu",
+                expect_draft=None,
+                max_tokens=16,
+                max_prompt=256,
+            )
             for arm in ("target", "baseline", "adapted"):
-                engine = Engine(reused, arm, "cpu", 16, 256)
+                args.arm = arm
+                engine = load_engine(args)
                 with running(engine) as server:
                     status = health(server.server_port)
                     code, body = post(server, "/v1/chat/completions", prompt)
@@ -145,12 +268,12 @@ class ServerTests(unittest.TestCase):
             with checkpoint.open("ab") as f:
                 f.write(b"corrupt")
             with self.assertRaisesRegex(ValueError, "digest"):
-                Engine(reused, "adapted", "cpu", 16, 256)
+                load_engine(args)
 
     def test_replay_and_evaluation_require_the_recorded_snapshot_and_assignments(self):
-        from draftfit.agent_traces.receipts import comparison
         from draftfit.agent_traces.replay_dataset import _ledger
-        from draftfit.agent_traces.storage import file_digest, save
+        from draftfit.application.trace_artifacts import comparison
+        from draftfit.artifacts import file_digest, save
 
         with tempfile.TemporaryDirectory() as temp:
             batch = Path(temp) / "first"
@@ -199,8 +322,8 @@ class ServerTests(unittest.TestCase):
                 _ledger(calls_path, None)
 
     def test_broken_reuse_never_loses_the_session_history_or_fresh_snapshot(self):
-        from draftfit.agent_traces.batch import _previous, _reuse
         from draftfit.agent_traces.replay_dataset import _ledger
+        from draftfit.application.trace_batch import _previous, _reuse
 
         fixture = Path("examples/data/agent_traces/message-trace.json")
         with tempfile.TemporaryDirectory() as temp:
@@ -312,7 +435,7 @@ class ServerTests(unittest.TestCase):
                     return_value=probe,
                 ),
                 patch(
-                    "draftfit.agent_traces.installation.serving_artifact",
+                    "draftfit.application.trace_serving.serving_artifact",
                     return_value=({"device": "mps"}, None, "a" * 64),
                 ),
             ):
@@ -413,6 +536,73 @@ class ServerTests(unittest.TestCase):
 
 
 class NativeToolTests(unittest.TestCase):
+    def test_rejects_ambiguous_function_declarations_before_prompt_rendering(self):
+        lookup = dict(type="function", **TOOL["function"])
+        scope = dict(type="namespace", name="search", tools=[lookup])
+        for specs, reason in (
+            ([dict(type="unknown")], "function tool"),
+            ([dict(lookup, parameters={"type": "array"})], "object arguments"),
+            ([dict(scope, tools=[])], "nonempty"),
+            ([dict(scope, tools=[scope])], "one level"),
+            ([dict(scope, name="bad.name")], "namespace"),
+            ([lookup] * 129, "128 function"),
+            ([dict(scope, tools=[lookup] * 128), lookup], "across namespaces"),
+        ):
+            with (
+                self.subTest(reason=reason),
+                self.assertRaisesRegex(ValueError, reason),
+            ):
+                model_input("codex", dict(input="test", tools=specs), tools=True)
+        disabled = model_input(
+            "pi", dict(QUESTION, tools=[TOOL], tool_choice={"type": "none"}), tools=True
+        )
+        self.assertNotIn("tools", disabled)
+        with self.assertRaisesRegex(ValueError, "automatic"):
+            model_input(
+                "pi",
+                dict(QUESTION, tools=[TOOL], tool_choice={"type": "function"}),
+                tools=True,
+            )
+        self.assertEqual(
+            model_input(
+                "pi",
+                dict(QUESTION, tools=[dict(lookup, description="query")]),
+                tools=True,
+            )["tools"][0]["function"]["description"],
+            "query",
+        )
+
+    def test_cli_rejects_ambiguous_source_ownership_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "batch"
+            for args, reason in (
+                (["inspect"], "Specify --source"),
+                (["inspect", "--member", "alice", "typo", temp], "source type"),
+                (["inspect", "--team", temp, "--source", "otel", temp], "--team alone"),
+                (
+                    [
+                        "train",
+                        "--source",
+                        "otel",
+                        temp,
+                        "--output",
+                        output,
+                        "--recipe",
+                        "tiny-cpu",
+                    ],
+                    "outside",
+                ),
+            ):
+                errors = io.StringIO()
+                with (
+                    self.subTest(reason=reason),
+                    contextlib.redirect_stderr(errors),
+                    self.assertRaises(SystemExit),
+                ):
+                    cli(*args)
+                self.assertIn(reason, errors.getvalue())
+                self.assertFalse(output.exists())
+
     def test_codex_namespaces_roundtrip_without_ambiguous_leaf_calls(self):
         specs = [
             {
@@ -450,13 +640,13 @@ class NativeToolTests(unittest.TestCase):
         )
 
     def test_tool_history_and_real_token_boundaries_survive_capture(self):
-        engine = object.__new__(Engine)
-        engine.target, engine.tokenizer, _ = _tiny_models()
-        engine.draft = None
-        engine.max_tokens, engine.max_prompt = 512, 32768
-        engine.info = {"model": TARGET}
-        engine.tokenizer.eos_token = engine.tokenizer.convert_ids_to_tokens(255)
-        engine.stops = {255}
+        target, tokenizer, _ = _tiny_models()
+        target.config.max_position_embeddings = 32768
+        tokenizer.eos_token = tokenizer.convert_ids_to_tokens(255)
+        engine = Engine(
+            GreedySession(target, tokenizer),
+            {"model": TARGET, "max_tokens": 512, "max_prompt": 32768},
+        )
 
         def emit(text):
             return (
@@ -471,11 +661,10 @@ class NativeToolTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as temp,
             running(engine, Path(temp), tools=True) as server,
             patch(
-                "draftfit.agent_traces.engine.decode",
+                "draftfit.inference.dspark.decode",
                 side_effect=[emit(COMMAND), emit("Result 513")],
             ),
         ):
-            engine.target.config.max_position_embeddings = 32768
             status, body = post(server, path, first)
             self.assertEqual(status, 200)
             reply = body["choices"][0]["message"]
@@ -502,6 +691,23 @@ class NativeToolTests(unittest.TestCase):
                 self.assertEqual(
                     replay.loss_mask, [0] * len(ids) + [1] * len(completion)
                 )
+            from draftfit.agent_traces.spool import private_dir
+            from draftfit.agent_traces.team import INBOX
+
+            inbox = private_dir(Path(temp) / INBOX)
+            (Path(temp) / "otlp").rename(inbox / "alice")
+            with patch(
+                "draftfit.application.trace_batch.target_tokenizer",
+                return_value=tokenizer,
+            ):
+                summary = cli("inspect", "--team", temp, "--verify-native")
+            self.assertEqual(summary["verified_pairs"], 2)
+            self.assertEqual(summary["calls_by_client_or_source"], {"pi": 2})
+            self.assertEqual(
+                summary["native_replay"]["prompt_tokens"],
+                sum(len(c["original_input_ids"]) for c in calls),
+            )
+            self.assertNotIn("Result 513", json.dumps(summary))
             calls[0]["response"]["tool_calls"][0]["function"]["arguments"] = "{}"
             with self.assertRaisesRegex(ValueError, "tool call"):
                 tokenize_call(calls[0], engine.tokenizer, 4096)
@@ -510,6 +716,7 @@ class NativeToolTests(unittest.TestCase):
         for raw in (
             COMMAND.replace("lookup", "remove"),
             COMMAND + COMMAND,
+            '<tool_call>{"name":"lookup"}</tool_call>',
             COMMAND[:-1],
             COMMAND.replace('"key"', '"key":1,"key"'),
         ):

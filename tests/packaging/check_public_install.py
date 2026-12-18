@@ -74,6 +74,19 @@ def main():
         export_assets(root / "exported-assets")
         assert (root / "exported-assets/docs/TRAINING_SEARCH.md").is_file()
         # The shipped trace guide's first example must work outside the checkout.
+        # Incremental setuptools builds can retain modules removed from the source.
+        adapters = Path("draftfit/agent_traces")
+        source = Path(__file__).resolve().parents[2] / adapters
+        if source.is_dir():
+            expected = {path.relative_to(source) for path in source.rglob("*.py")}
+            shipped = {
+                Path(path).relative_to(adapters)
+                for path in distribution.files
+                if path.suffix == ".py" and Path(path).is_relative_to(adapters)
+            }
+            assert (
+                shipped == expected
+            ), f"Trace wheel/source mismatch: {shipped ^ expected}"
         from draftfit.agent_traces.selection import write_examples
         from draftfit.agent_traces.sources import read_calls
 

@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from inspect import signature
 from itertools import takewhile
 
+from draftfit.data.qwen3_4b import NATIVE_LIMIT
+
 from .native import verified_completion
-from .recipes import NATIVE_LIMIT
 
 
 @dataclass(frozen=True)

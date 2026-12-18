@@ -5,9 +5,11 @@ import hashlib
 import json
 from pathlib import Path
 
+from draftfit.artifacts import encode
+
 from .formats import EXTENSIONS, leading_text_before_tool
 from .sources import read_calls
-from .storage import CallSnapshot, encode
+from .storage import CallSnapshot
 
 DEFAULT_MIN_TEXT_TOKENS = 64
 
@@ -69,7 +71,7 @@ def write_examples(calls, destination, tokenizer, minimum):
 
 
 def main():
-    from .recipes import target_tokenizer
+    from draftfit.data.qwen3_4b import target_tokenizer
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
