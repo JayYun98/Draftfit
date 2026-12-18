@@ -47,6 +47,26 @@ def prompts(path):
 
 
 class ReplayExportTest(unittest.TestCase):
+    def test_bounded_team_replay_balances_after_excluding_holdout(self):
+        _, tokenizer, _ = _tiny_models()
+        split = {"train": ["a", "b"], "eval": ["other"], "test": ["held"]}
+        rows = [
+            call(
+                s, str(i), "answer", provenance={"contributor": s if s == "a" else "b"}
+            )
+            for i, s in enumerate(("a", "held", "a", "other", "a", "b", "b"))
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "calls.jsonl"
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            for calls in (rows, CallSnapshot(path)):
+                data = ReplayDataset(calls, split)
+                replayed = []
+                for diag, windows in data.groups("train", tokenizer, 64, 3):
+                    self.assertEqual(len(list(windows)), 1)
+                    replayed.append(diag["call_id"])
+                self.assertEqual(replayed, ["0", "5", "2"])
+
     def test_incomplete_lineage_snapshot_cannot_silently_drop_selected_sessions(self):
         rows = [call(name, name, "text") for name in ("a", "b", "c")]
         with self.assertRaisesRegex(ValueError, "cover all selected sessions"):

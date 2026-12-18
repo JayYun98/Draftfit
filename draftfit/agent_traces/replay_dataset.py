@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import heapq
 import json
 import os
 from collections import Counter
@@ -77,8 +78,22 @@ def _windows(replay, limit, remaining, diag):
         yield window
 
 
+def _budgeted_calls(selected, limit):
+    """Round-robin calls within a role, keeping at most one budget in memory."""
+    seen = Counter()
+
+    def rank(call):
+        owner = call.get("provenance", {}).get("contributor", "")
+        seen[owner] += 1
+        return seen[owner], owner
+
+    # Every eligible call costs at least one window. Stable ties keep each
+    # contributor's snapshot order; never buffer all the private call bodies.
+    return heapq.nsmallest(limit, selected, key=rank)
+
+
 class ReplayDataset:
-    """Keep native call order; assign roles using the complete fork history."""
+    """Partition by fork family before assigning a capped budget to contributors."""
 
     def __init__(self, calls, previous_split=None, lineage_calls=None):
         self.calls = calls
@@ -105,9 +120,10 @@ class ReplayDataset:
             raise ValueError("window budget must be positive")
         sessions = set(self.split[role])
         remaining = max_windows
-        for call in self.calls:
-            if call["session_id"] not in sessions:
-                continue
+        selected = (c for c in self.calls if c["session_id"] in sessions)
+        if remaining is not None:
+            selected = _budgeted_calls(selected, remaining)
+        for call in selected:
             replay = tokenize_call(call, tokenizer, limit)
             diag = _diagnostics(call, tokenizer, replay)
             yield diag, _windows(replay, limit, remaining, diag)

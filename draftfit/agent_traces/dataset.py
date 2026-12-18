@@ -61,6 +61,37 @@ def source_files(source):
         yield log
 
 
+def _merge_record(old, incoming):
+    # A retransmission can move lines. A span and a log can supplement
+    # each other's clocks, but never each other's prompt or answer.
+    prior = json.loads(old)
+    left, right = prior.pop("provenance"), incoming.pop("provenance")
+    line = min(left.pop("line"), right.pop("line"))
+    if prior != incoming or any(
+        left[k] != right[k] for k in left.keys() & right.keys()
+    ):
+        raise ValueError("Two source records disagree about the same call.")
+    return {**prior, "provenance": {**left, **right, "line": line}}
+
+
+def _index_call(index, call):
+    key = tuple(str(call[k]) for k in ("session_id", "trace_id", "call_id"))
+    old = index.execute(
+        "SELECT body FROM calls WHERE session=? AND trace=? AND call=?", key
+    ).fetchone()
+    if old:
+        call = _merge_record(old[0], call)
+    info = call["provenance"]
+    clock = info.get("started_ns", info.get("event_ns"))
+    index.execute(
+        "INSERT OR REPLACE INTO calls VALUES(?,?,?,?,?)",
+        (*key, clock, encode(call)),
+    )
+
+
+_ORDERED = "SELECT body FROM calls ORDER BY session, clock IS NULL, clock, trace, call"
+
+
 def snapshot(sources, folder):
     from .lineage import resolve_pi_file, scope_call
     from .sources import read_calls
@@ -73,7 +104,7 @@ def snapshot(sources, folder):
         closing(sqlite3.connect(Path(temp) / "index.db")) as index,
     ):
         index.execute(
-            "CREATE TABLE calls (session, trace, call, body, PRIMARY KEY(session, trace, call)) WITHOUT ROWID"
+            "CREATE TABLE calls (session, trace, call, clock, body, PRIMARY KEY(session, trace, call)) WITHOUT ROWID"
         )
         owners = {}
         for source in sources:
@@ -85,30 +116,10 @@ def snapshot(sources, folder):
                     )
                 for raw in read_calls(source["kind"], path):
                     call = scope_call(raw, contributor)
-                    key = tuple(
-                        str(call[k]) for k in ("session_id", "trace_id", "call_id")
-                    )
                     if ref := call.pop("session_file_ref", None):
                         pi_files.setdefault(ref, set()).add(call["session_id"])
                     has_parent_refs |= "parent_session_ref" in call
-                    body = encode(call)
-                    try:
-                        index.execute("INSERT INTO calls VALUES(?,?,?,?)", (*key, body))
-                    except sqlite3.IntegrityError:
-                        (old,) = index.execute(
-                            "SELECT body FROM calls WHERE session=? AND trace=? AND call=?",
-                            key,
-                        ).fetchone()
-                        if old == body:
-                            continue
-                        prior = json.loads(old)
-                        # Retransmitted observations can occupy a different row in a new envelope.
-                        for item in (prior, call):
-                            item.get("provenance", {}).pop("line", None)
-                        if prior != call:
-                            raise ValueError(
-                                "Two source records disagree about the same call."
-                            ) from None
+                    _index_call(index, call)
         count, sessions = index.execute(
             "SELECT count(*),count(distinct session) FROM calls"
         ).fetchone()
@@ -117,9 +128,7 @@ def snapshot(sources, folder):
                 "No completed model responses were found in the selected sources."
             )
         with (folder / "calls.jsonl").open("xb") as stream:
-            for (body,) in index.execute(
-                "SELECT body FROM calls ORDER BY session,trace,call"
-            ):
+            for (body,) in index.execute(_ORDERED):
                 if has_parent_refs:
                     call = json.loads(body)
                     if ref := call.pop("parent_session_ref", None):

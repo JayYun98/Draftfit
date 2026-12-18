@@ -219,6 +219,11 @@ class GatewayTests(unittest.TestCase):
                         self.assertEqual(attrs["draftfit.response.body"].encode(), body)
                         (call,) = read_calls("otel", file)
                         self.assertEqual(call["session_id"], "test-session")
+                        self.assertEqual(call["provenance"]["client"], client)
+                        self.assertEqual(
+                            call["provenance"]["started_ns"],
+                            int(span["startTimeUnixNano"]),
+                        )
                         self.assertEqual(
                             call["response"]["tool_calls"][0]["function"]["name"],
                             "example",

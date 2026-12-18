@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -45,9 +46,18 @@ def _inspect(args):
     sources = _sources(args)
     with TemporaryDirectory() as temp:
         data = prepare_snapshot(sources, Path(temp))
+        clients = Counter()
+        native = timed = 0
+        for call in data.calls:
+            info = call["provenance"]
+            clients[info.get("client", call["source"])] += 1
+            native += "native_completion" in call
+            timed += "started_ns" in info or "event_ns" in info
         report = {
             **data.summary,
-            "native_pairs": sum("native_completion" in c for c in data.calls),
+            "native_pairs": native,
+            "calls_by_client_or_source": dict(clients),
+            "timestamped_calls": timed,
         }
         if args.verify_native or args.native_recipe:
             budget = NATIVE_BUDGETS[args.native_recipe or RecipeName.NATIVE]

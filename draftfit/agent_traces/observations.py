@@ -245,6 +245,7 @@ def _otel_complete(attrs, output):
 
 
 _OTEL_ATTRIBUTES = {
+    "draftfit.client",
     "error.type",
     "exception.type",
     "gen_ai.operation.name",
@@ -287,6 +288,26 @@ def _otel_attributes(record, line):
     return attrs
 
 
+def _event_provenance(record, attrs):
+    provenance = {}
+    client = attrs.get("draftfit.client")
+    if client in ("pi", "hermes", "opencode", "claude", "codex"):
+        provenance["client"] = client
+    for name, field in (
+        ("started_ns", "startTimeUnixNano"),
+        ("event_ns", "timeUnixNano"),
+    ):
+        raw = str(record.get(field, ""))
+        if (
+            raw.isascii()
+            and raw.isdecimal()
+            and len(raw) <= 19
+            and 0 < int(raw) < 2**63
+        ):
+            provenance[name] = int(raw)
+    return provenance
+
+
 def _otel_generation(record, line):
     attrs = _otel_attributes(record, line)
     if attrs is None:
@@ -308,7 +329,7 @@ def _otel_generation(record, line):
     if attrs.get("gen_ai.system_instructions"):
         system = _structured(attrs["gen_ai.system_instructions"])
         prefix[:0] = normalize_blocks("system", system)
-    yield from _observed(
+    for call in _observed(
         "otel",
         line,
         attrs.get("gen_ai.conversation.id"),
@@ -317,7 +338,9 @@ def _otel_generation(record, line):
         prefix,
         list(_otel_messages(outputs)),
         _otel_metadata(attrs),
-    )
+    ):
+        call["provenance"].update(_event_provenance(record, attrs))
+        yield call
 
 
 def normalize_otlp(row: dict, *, line: int = 1) -> Iterator[NormalizedCall]:

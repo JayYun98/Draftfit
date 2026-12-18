@@ -61,6 +61,9 @@ class Message(_MessageFields):
 class _EventEvidence(TypedDict, total=False):
     leading_text_event: Literal[True]
     contributor: str
+    client: str
+    started_ns: int
+    event_ns: int
 
 
 class Provenance(_EventEvidence):

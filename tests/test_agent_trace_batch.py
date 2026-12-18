@@ -9,6 +9,52 @@ from draftfit.agent_traces.storage import CallSnapshot
 
 
 class BatchSnapshotTest(unittest.TestCase):
+    def test_replay_keeps_start_order_when_span_ids_and_log_clocks_disagree(self):
+        def record(ident, clock, value):
+            attrs = {
+                "gen_ai.input.messages": [{"role": "user", "content": "hello"}],
+                "gen_ai.output.messages": [{"role": "assistant", "content": "ok"}],
+                "draftfit.client": "opencode",
+                "gen_ai.conversation.id": "shared",
+            }
+            return {
+                "traceId": ident,
+                "spanId": ident,
+                clock: str(value),
+                "attributes": [
+                    {
+                        "key": key,
+                        "value": {
+                            "stringValue": v if isinstance(v, str) else json.dumps(v)
+                        },
+                    }
+                    for key, v in attrs.items()
+                ],
+            }
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            spans = [
+                record("a", "startTimeUnixNano", 11),
+                record("z", "startTimeUnixNano", 9),
+            ]
+            logs = [record("a", "timeUnixNano", 20)]
+            path = folder / "input.jsonl"
+            batches = [
+                {"resourceLogs": [{"scopeLogs": [{"logRecords": logs}]}]},
+                {"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]},
+            ]
+            for order in (batches, batches[::-1]):
+                path.write_text("".join(json.dumps(b) + "\n" for b in order))
+                snapshot([dict(kind="otel", path=str(path))], folder)
+                calls = list(CallSnapshot(folder / "calls.jsonl"))
+                self.assertEqual([c["call_id"] for c in calls], ["z", "a"])
+                self.assertEqual(
+                    [c["provenance"]["started_ns"] for c in calls], [9, 11]
+                )
+                self.assertEqual(calls[0]["provenance"]["client"], "opencode")
+                (folder / "calls.jsonl").unlink()
+
     def test_colliding_team_ids_are_separate_and_retries_are_idempotent(self):
         fixture = Path("examples/data/agent_traces/message-trace.json")
         with tempfile.TemporaryDirectory() as temp:
