@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TraceDelivery, type Delivery } from "./TraceDelivery";
 import { TraceGateways } from "./TraceGateways";
 import { api } from "./api";
 
@@ -6,8 +7,8 @@ const sourceKinds = { codex: "Codex", claude: "Claude", pi: "Pi", hermes: "Herme
 type Recipe = { name: string; description: string; requires_base_draft: boolean };
 type Kind = keyof typeof sourceKinds;
 type Schedule = { enabled: boolean; interval_minutes: number; recipe: string; base_draft?: string | null };
-type Run = { id: string; status: string; started_at: number | null; finished_at: number | null;
-    error: string | null; call_count: number | null; output: unknown; checkpoint?: string; serve_command?: string; install_command?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
+type Run = Delivery & { id: string; status: string; started_at: number | null; finished_at: number | null;
+    error: string | null; call_count: number | null; output: unknown; checkpoint?: string; sessions?: Record<string, number>; metrics?: {optimizer_steps?: number; train_loss?: number; eval_loss?: number} };
 type Snapshot = { recipes: Recipe[]; sources: { id: string; kind: Kind; path: string; contributor?: string; managed?: boolean; project_cwd?: string; recent_sessions?: number }[]; schedule: Schedule; runs: Run[]; next_run_at: number | null };
 const root = "/trace-training";
 const time = (seconds: number | null) => seconds == null ? "—" : new Date(seconds * 1000).toLocaleString();
@@ -123,22 +124,7 @@ export function TraceTraining({ allowExecution }: { allowExecution: boolean }) {
                             <dt>Training loss</dt><dd>{run.metrics.train_loss?.toFixed(4)}</dd><dt>Validation loss</dt><dd>{run.metrics.eval_loss?.toFixed(4)}</dd>
                             <dt>Sessions</dt><dd>{Object.entries(run.sessions ?? {}).map(([key,value]) => key+": "+value).join(" · ")}</dd></dl>}
                         {run.checkpoint && <p>Checkpoint: <code>{run.checkpoint}</code></p>}
-                        {run.serve_command && <>
-                            <p>Start the draft on this machine in a terminal. Recording is off.</p>
-                            <pre aria-label="Start local draft">{run.serve_command}</pre>
-                            <p>In a second terminal, replace <code>pi</code> with your installed client: <code>hermes</code>, <code>codex</code>, <code>claude</code> or <code>opencode</code>.</p>
-                            <pre aria-label="Try the draft">{'draftfit trace ask pi "What is 12 + 7?"'}</pre>
-                            {run.install_command && <details><summary>Save shortcuts for this draft</summary>
-                                <p>Use an installed Draftfit environment. Choose a new folder and stop any server on port 8091 before starting this one.</p>
-                                <pre aria-label="Install shortcuts">{run.install_command + "\n./my-draft/serve"}</pre>
-                                <p>In a second terminal:</p>
-                                <pre>{'./my-draft/status\n./my-draft/ask-pi "What is 12 + 7?"'}</pre>
-                                <p>To ask about one UTF-8 file, stop the server and start <code>./my-draft/serve-read</code>. Recording stays off.</p>
-                                <pre>{'./my-draft/read pi notes.txt "Summarize these notes."'}</pre>
-                                <p>To collect new calls, start <code>./my-draft/serve-capture ./new-calls</code> instead. Use a separate ID for each conversation.</p>
-                                <pre>{'./my-draft/capture-pi example-1 "What is 12 + 7?"\ndraftfit trace inspect --source otel ./new-calls/otlp'}</pre>
-                            </details>}
-                        </>}
+                        <TraceDelivery run={run} />
                         <p><a href={"/api/jobs/" + encodeURIComponent(run.id) + "/log"} target="_blank" rel="noreferrer">Open job log</a></p>
                         {(run.status === "queued" || run.status === "running") && <button className="button secondary" disabled={busy}
                             onClick={() => void change(async () => { await api("/jobs/" + encodeURIComponent(run.id) + "/cancel", undefined, "POST"); })}>Stop this run</button>}

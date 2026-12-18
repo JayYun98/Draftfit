@@ -38,7 +38,10 @@ it("shows the failed run and duplicate receipt while local execution is disabled
     vi.stubGlobal("fetch", async () => Response.json({ recipes, sources: [{ id: "1", kind: "pi", path: "data" }],
         schedule: { enabled: false, interval_minutes: 60, recipe: "tiny" }, next_run_at: null,
         runs: [{ id: "r1", started_at: 1700000000, status: "unchanged", output: "previous", call_count: 5,
-            serve_command: "draftfit trace serve --device mps --batch /tmp/example" },
+            serve_command: "draftfit trace serve --device mps --batch /tmp/example",
+            bundle_command: "draftfit trace bundle --batch /tmp/example --output ./team-draft",
+            recipient_command: "draftfit trace install --bundle ./team-draft --expect-draft abc --device mps --output ./my-draft",
+            draft_sha256: "abc" },
             { id: "r2", started_at: null, status: "failed", error: "Invalid training recipe" }] }));
     render(<TraceTraining allowExecution={false} />);
     const receipt = await screen.findByText(/Unchanged \(duplicate skipped\)/);
@@ -47,6 +50,11 @@ it("shows the failed run and duplicate receipt while local execution is disabled
     expect(screen.getByLabelText("Run output").textContent).toBe("previous");
     expect(screen.getByLabelText("Start local draft").textContent).toContain("--batch /tmp/example");
     expect(screen.getByLabelText("Try the draft").textContent).toContain("trace ask pi");
+    fireEvent.click(screen.getByText("Share the draft with teammates"));
+    expect(screen.getByLabelText("Prepare a team draft").textContent).toContain("--batch /tmp/example");
+    const install = screen.getByLabelText("Install the received draft").textContent;
+    expect(install).toContain("--expect-draft abc");
+    expect(install).not.toContain("/tmp/example");
     expect(screen.getByText("Invalid training recipe")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Run now" }) as HTMLButtonElement).disabled).toBe(true);
 });

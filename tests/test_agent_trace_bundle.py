@@ -54,6 +54,17 @@ class TeamDeliveryTests(unittest.TestCase):
         return cli("bundle", "--batch", self.batch, "--output", self.bundle)
 
     def test_recipient_needs_no_producer_files_or_training_metadata(self):
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            cli(
+                "bundle",
+                "--batch",
+                self.batch,
+                "--output",
+                self.bundle,
+                "--expect-draft",
+                "b" * 64,
+            )
+        self.assertFalse(self.bundle.exists())
         published = self.publish()
         self.assertEqual(published["draft_sha256"], self.digest)
         self.assertEqual(

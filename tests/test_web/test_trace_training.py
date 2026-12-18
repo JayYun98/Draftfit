@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from draftfit.agent_traces.recipes import REVISION, TARGET
 from draftfit.web.server import create_app
 
 API = "/api/trace-training"
@@ -110,11 +111,14 @@ def test_reused_export_is_actionable_but_missing_source_is_not(tmp_path):
             output=str(source / "training"),
             call_count=9,
             fingerprint="same",
-            checkpoint_sha256="digest",
+            checkpoint_sha256="a" * 64,
             snapshot_sha256="snapshot",
         )
         (batch / "result.json").write_text(json.dumps(dict(common, unchanged=True)))
         training = dict(
+            profile="qwen3-4b-dspark",
+            target=TARGET,
+            target_revision=REVISION,
             checkpoint=str(source / "training" / "checkpoint"),
             device="mps",
             split={"test": ["team-a"]},
@@ -127,6 +131,19 @@ def test_reused_export_is_actionable_but_missing_source_is_not(tmp_path):
         assert run["sessions"] == {"test": 1}
         assert run["checkpoint"] == training["checkpoint"]
         assert shlex.split(run["serve_command"])[-2:] == ["--batch", str(batch)]
+        for key in ("serve_command", "bundle_command", "install_command"):
+            parts = shlex.split(run[key])
+            assert parts[parts.index("--batch") + 1] == str(batch)
+            assert (
+                parts[parts.index("--expect-draft") + 1] == common["checkpoint_sha256"]
+            )
+        assert run["draft_sha256"] == common["checkpoint_sha256"]
+        assert str(batch) not in run["recipient_command"]
+        assert "--bundle ./team-draft" in run["recipient_command"]
+        original.write_text(
+            json.dumps(dict(common, training={**training, "target_revision": "other"}))
+        )
+        assert "bundle_command" not in client.get(API).json()["runs"][0]
         original.unlink()
         unavailable = client.get(API).json()["runs"][0]
         assert unavailable["status"] == "unavailable"

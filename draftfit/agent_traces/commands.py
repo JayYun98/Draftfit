@@ -225,7 +225,9 @@ def _bundle(args):
     from .bundle import publish
     from .receipts import serving_artifact
 
-    verified = serving_artifact(args.batch.expanduser(), "adapted")
+    verified = serving_artifact(
+        args.batch.expanduser(), "adapted", expected=args.expect_draft
+    )
     print(encode(publish(args.batch, args.output, verified)))
 
 
@@ -237,6 +239,7 @@ def _installation_commands(actions):
     )
     share.add_argument("--batch", type=Path, required=True)
     share.add_argument("--output", type=Path, required=True)
+    share.add_argument("--expect-draft", help="Export only the draft with this digest")
     share.set_defaults(run=_bundle)
     setup = actions.add_parser(
         "install", help="Create removable launchers for a batch or bundle"

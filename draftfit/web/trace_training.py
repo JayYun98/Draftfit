@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shlex
 import threading
 import time
@@ -16,7 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from draftfit.agent_traces.formats import SourceKind
 from draftfit.agent_traces.receipts import original
-from draftfit.agent_traces.recipes import RecipeName, recipe_catalog, resolve_recipe
+from draftfit.agent_traces.recipes import (
+    REVISION,
+    TARGET,
+    RecipeName,
+    recipe_catalog,
+    resolve_recipe,
+)
 from draftfit.agent_traces.storage import save
 
 ACTIVE = ("queued", "running", "cancelling")
@@ -38,30 +45,46 @@ def _run_result(batch):
         "checkpoint": training.get("checkpoint"),
         "sessions": {k: len(v) for k, v in training.get("split", {}).items()},
     }
-    if source.get("checkpoint_sha256") and training.get("device") in {"mps", "cuda"}:
-        result["install_command"] = shlex.join(
+    result.update(_delivery_commands(batch, training, source.get("checkpoint_sha256")))
+    return result
+
+
+def _delivery_commands(batch, training, digest):
+    """Commands pin the displayed export; executing them verifies the actual files."""
+    device = training.get("device")
+    if (
+        device not in {"mps", "cuda"}
+        or not isinstance(digest, str)
+        or not re.fullmatch("[0-9a-f]{64}", digest)
+        or training.get("profile") != "qwen3-4b-dspark"
+        or training.get("target") != TARGET
+        or training.get("target_revision") != REVISION
+    ):
+        return {}
+    pin = ["--expect-draft", digest]
+    source = [*pin, "--batch", str(batch)]
+    dest = ["--output", "./my-draft"]
+    local = ["--device", device]
+    return {
+        "draft_sha256": digest,
+        "install_command": shlex.join(["draftfit", "trace", "install", *source, *dest]),
+        "serve_command": shlex.join(["draftfit", "trace", "serve", *local, *source]),
+        "bundle_command": shlex.join(
+            ["draftfit", "trace", "bundle", *source, "--output", "./team-draft"]
+        ),
+        "recipient_command": shlex.join(
             [
                 "draftfit",
                 "trace",
                 "install",
-                "--batch",
-                str(batch),
-                "--output",
-                "./my-draft",
+                "--bundle",
+                "./team-draft",
+                *pin,
+                *local,
+                *dest,
             ]
-        )
-        result["serve_command"] = shlex.join(
-            [
-                "draftfit",
-                "trace",
-                "serve",
-                "--device",
-                training["device"],
-                "--batch",
-                str(batch),
-            ]
-        )
-    return result
+        ),
+    }
 
 
 class Source(BaseModel):
