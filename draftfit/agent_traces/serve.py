@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 import threading
@@ -11,10 +10,11 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .capture import record_call
+from .capture import Capture
+from .loopback import local_request, read_request
 from .protocols import CHAT, MESSAGES, RESPONSES, ROUTES
 from .replies import response_body
-from .spool import MAX_BATCH, encode, private_dir
+from .spool import encode, private_dir
 
 _DIRECT = {CHAT: "pi", MESSAGES: "claude", RESPONSES: "codex"}
 
@@ -85,16 +85,13 @@ class Service(ThreadingHTTPServer):
                 route.session and answer.stopped and (answer.text or answer.tool)
             )
             if capture:
-                record_call(
-                    self.spool,
-                    route.client,
-                    route.session,
-                    started,
-                    {"model": self.engine.info["model"], **result.prompt},
-                    result.prompt["messages"],
-                    answer.message(),
-                    result.evidence,
-                )
+                Capture(
+                    client=route.client,
+                    session=route.session,
+                    started=started,
+                    request={"model": self.engine.info["model"], **result.prompt},
+                    prefix=result.prompt["messages"],
+                ).commit(self.spool, reply=answer.message(), evidence=result.evidence)
             self._committed(route, result.stats, capture)
             return answer
         finally:
@@ -120,17 +117,6 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _local(self):
-        return (
-            not self.headers.get_all("Origin")
-            and len(self.headers.get_all("Host", [])) == 1
-            and self.headers.get("Host")
-            in (
-                f"localhost:{self.server.server_port}",
-                f"127.0.0.1:{self.server.server_port}",
-            )
-        )
-
     def _reply(self, code, data, media="application/json"):
         body = data if isinstance(data, bytes) else encode(data)
         self.send_response(code)
@@ -142,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self._local():
+        if not local_request(self):
             return self._reply(403, {"error": "Local requests only."})
         if self.path == "/health":
             return self._reply(200, self.server.status())
@@ -166,33 +152,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         self._reply(404, {"error": "Unknown route."})
 
-    def _read(self):
-        lengths = self.headers.get_all("Content-Length", [])
-        if (
-            len(lengths) != 1
-            or self.headers.get_all("Transfer-Encoding")
-            or self.headers.get_content_type() != "application/json"
-            or self.headers.get("Content-Encoding", "identity") != "identity"
-        ):
-            raise ValueError
-        length = int(lengths[0])
-        if not 0 < length <= MAX_BATCH:
-            raise ValueError
-        body = self.rfile.read(length)
-        if len(body) != length:
-            raise ValueError
-        request = json.loads(body)
-        if (
-            not isinstance(request, dict)
-            or not isinstance(request.get("model"), str)
-            or not request["model"]
-            or type(request.get("stream", False)) is not bool
-        ):
-            raise ValueError
-        return request
-
     def do_POST(self):
-        if not self._local():
+        if not local_request(self):
             return self._reply(403, {"error": "Local requests only."})
         route = endpoint(self.path)
         if (
@@ -202,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
         ):
             return self._reply(404, {"error": "Unknown or disabled endpoint."})
         try:
-            request = self._read()
+            _, request = read_request(self)
             answer = self.server.execute(route, request)
             if answer is None:
                 return self._reply(

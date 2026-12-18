@@ -1,5 +1,6 @@
 """Private atomic storage for bounded producer payloads."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -56,3 +57,20 @@ def required_env(name):
     if not value:
         raise ValueError(f"set {name}")
     return value
+
+
+def publish_capture(directory, ident, data):
+    """Enforce the shared per-directory limits before committing one OTLP batch."""
+    if len(data) > MAX_BATCH:
+        raise ValueError("The captured OTLP batch exceeds 8 MiB.")
+    dir_fd = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(dir_fd, fcntl.LOCK_EX)
+        size = len(data)
+        for count, path in enumerate(directory.glob("*.json"), 1):
+            size += path.stat().st_size
+            if count >= 10000 or size > 1 << 30:
+                raise ValueError("Capture directory is full.")
+        atomic_write(directory / (ident + ".json"), data)
+    finally:
+        os.close(dir_fd)

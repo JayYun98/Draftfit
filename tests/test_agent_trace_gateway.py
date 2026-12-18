@@ -289,6 +289,17 @@ class GatewayTests(unittest.TestCase):
             self.assertNotIn(b'"finish_reason": "tool_calls"', error.exception.partial)
             self.assertEqual(list(directory.glob("*.json")), [existing])
 
+    def test_valid_request_and_reply_must_also_fit_one_collector_batch(self):
+        path, raw, body = fixture("pi", False)
+        request = json.loads(raw)
+        request["messages"] = [{"role": "user", "content": "x" * (4 << 20)}]
+        with servers("pi", body, False) as (conn, directory, _, _):
+            conn.request(
+                "POST", path, json.dumps(request), {"Content-Type": "application/json"}
+            )
+            self.assertEqual(conn.getresponse().status, 502)
+            self.assertFalse(list(directory.glob("*.json")))
+
     def test_codex_completed_item_text_without_terminal_snapshot(self):
         path, raw, _ = fixture("codex", True)
         events = [

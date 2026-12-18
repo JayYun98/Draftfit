@@ -12,20 +12,19 @@ from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .capture import record_call
+from .capture import Capture
+from .loopback import local_request, read_request
 from .protocols import ROUTES, Stream, prefix_for, reply_for, require
-from .spool import private_dir
-
-LIMIT = 8 << 20
+from .spool import MAX_BATCH, private_dir
 
 
 def frames(response):
     total = 0
     frame = bytearray()
     while True:
-        line = response.readline(LIMIT - total + 1)
+        line = response.readline(MAX_BATCH - total + 1)
         total += len(line)
-        require(total <= LIMIT)
+        require(total <= MAX_BATCH)
         if not line:
             require(not frame)
             return
@@ -38,21 +37,6 @@ def frames(response):
             ]
             yield bytes(frame), b"\n".join(data)
             frame.clear()
-
-
-def persist(server, started, raw, request, prefix, response, reply, evidence):
-    record_call(
-        server.directory,
-        server.client,
-        server.session,
-        started,
-        request,
-        prefix,
-        reply,
-        evidence,
-        raw=raw,
-        response=response,
-    )
 
 
 class Gateway(ThreadingHTTPServer):
@@ -114,28 +98,21 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.client == "claude"
             else (route,)
         )
-        if self.headers.get("Origin") or self.headers.get("Host") not in (
-            f"127.0.0.1:{self.server.server_port}",
-            f"localhost:{self.server.server_port}",
-        ):
+        if not local_request(self):
             return self.send_error(403)
         if self.path not in paths:
             return self.send_error(404)
-        if (
-            self.headers.get_content_type() != "application/json"
-            or self.headers.get("Content-Encoding", "identity") != "identity"
-            or self.headers.get_all("Transfer-Encoding")
-            or len(self.headers.get_all("Content-Length", [])) != 1
-        ):
-            return self.send_error(400)
         try:
-            length = int(self.headers["Content-Length"])
-            require(0 < length <= LIMIT)
             started = time.time_ns()
-            raw = self.rfile.read(length)
-            require(len(raw) == length)
-            request = json.loads(raw)
-            prefix = prefix_for(self.server.client, request)
+            raw, request = read_request(self)
+            capture = Capture(
+                client=self.server.client,
+                session=self.server.session,
+                started=started,
+                raw=raw,
+                request=request,
+                prefix=prefix_for(self.server.client, request),
+            )
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             return self.send_error(
                 400, "Expected a self-contained JSON generation request"
@@ -155,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
                 with socket_deadline(conn.sock):
                     conn.request("POST", self.path, raw, headers)
                     with conn.getresponse() as res:
-                        self.relay(res, started, raw, request, prefix)
+                        self.relay(res, capture)
         except (
             ValueError,
             OSError,
@@ -192,18 +169,18 @@ class Handler(BaseHTTPRequestHandler):
         if data:
             self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
 
-    def relay(self, res, started, raw, request, prefix):
+    def relay(self, res, capture):
         require(res.headers.get("Content-Encoding", "identity") == "identity")
         if res.status != 200 or res.headers.get_content_type() != "text/event-stream":
-            body = res.read(LIMIT + 1)
-            require(len(body) <= LIMIT)
+            body = res.read(MAX_BATCH + 1)
+            require(len(body) <= MAX_BATCH)
             if res.getheader("Content-Length") is not None:
                 require(len(body) == int(res.getheader("Content-Length")))
             if 200 <= res.status < 300:
                 evidence = json.loads(body)
                 reply = reply_for(self.server.client, evidence)
-                persist(
-                    self.server, started, raw, request, prefix, body, reply, evidence
+                capture.commit(
+                    self.server.directory, reply=reply, evidence=evidence, response=body
                 )
             self.begin(res, len(body))
             self.wfile.write(body)
@@ -230,8 +207,8 @@ class Handler(BaseHTTPRequestHandler):
         if res.getheader("Content-Length") is not None:
             require(len(body) == int(res.getheader("Content-Length")))
         require(reply is not None)
-        persist(
-            self.server, started, raw, request, prefix, body, reply, stream.evidence
+        capture.commit(
+            self.server.directory, reply=reply, evidence=stream.evidence, response=body
         )
         self.chunk(held)
         self.wfile.write(b"0\r\n\r\n")
