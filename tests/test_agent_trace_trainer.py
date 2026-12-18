@@ -36,6 +36,49 @@ def calls():
 
 
 class TraceTrainingTest(unittest.TestCase):
+    def test_finite_corruption_cannot_be_served_even_with_a_matching_digest(self):
+        from safetensors.torch import save_file
+
+        from draftfit.agent_traces.receipts import serving_artifact
+        from draftfit.agent_traces.recipes import REVISION, TARGET
+        from draftfit.agent_traces.storage import checkpoint_digest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            batch = Path(tmp)
+            output = batch / "training"
+            training = dict(
+                target=TARGET,
+                target_revision=REVISION,
+                device="mps",
+                trainable="heads",
+                metrics={"optimizer_steps": 8},
+            )
+            receipt = dict(output=str(output), training=training)
+
+            def export(name, value):
+                path = output / name
+                path.mkdir(parents=True, exist_ok=True)
+                training[name] = str(path)
+                (path / "config.json").write_text("{}")
+                save_file(
+                    {
+                        "confidence_head.proj.weight": torch.tensor(
+                            [[value]], dtype=torch.bfloat16
+                        )
+                    },
+                    path / "model.safetensors",
+                )
+                receipt[name + "_sha256"] = checkpoint_digest(path)
+                (batch / "result.json").write_text(json.dumps(receipt))
+
+            export("baseline", 0.232)
+            export("checkpoint", 0.233)
+            serving_artifact(batch, "adapted")
+            export("checkpoint", 1112.0)
+            with self.assertRaisesRegex(ValueError, "confidence"):
+                serving_artifact(batch, "adapted")
+            serving_artifact(batch, "baseline")
+
     def test_native_completion_keeps_noncanonical_bytes_and_its_real_stop(self):
         from draftfit.agent_traces.native import completion_evidence
         from draftfit.agent_traces.recipes import TARGET

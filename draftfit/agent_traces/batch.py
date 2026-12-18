@@ -40,6 +40,7 @@ def _fingerprint(folder, dataset, recipe, settings):
         digest.update(version(package).encode())
     for module in (
         "trainer.py",
+        "head_updates.py",
         "tokenization.py",
         "lineage.py",
         "replay_dataset.py",

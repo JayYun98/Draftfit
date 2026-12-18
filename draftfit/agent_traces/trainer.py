@@ -16,6 +16,7 @@ from draftfit.assets import _root
 from draftfit.modeling.draft.dspark import DSparkDraftModel
 from draftfit.offline_capture.transformers import OfflineTransformersCapture
 
+from .head_updates import HEAD_LR, check_head_update
 from .recipes import REVISION, TARGET, target_tokenizer
 from .replay_dataset import ReplayDataset
 
@@ -213,7 +214,7 @@ def _optimizer(draft, trainable, profile):
         draft.float()
     trainable_params = [p for p in draft.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(
-        trainable_params, lr=1e-3 if profile == "tiny-cpu" else 1e-4
+        trainable_params, lr=1e-3 if profile == "tiny-cpu" else HEAD_LR
     )
     return optimizer, trainable_params
 
@@ -354,6 +355,8 @@ def train_dataset(dataset: ReplayDataset, recipe: str, output: Path) -> dict:
         step = _Step(capture, wrapper, optimizer, trainable_params)
         metrics, diagnostics = _fit(dataset, tokenizer, limit, caps, draft, step)
         _export(draft, teacher.dtype, staged)
+        if device == "mps" and profile != "tiny-cpu":
+            check_head_update(staged, step.updates)
         (staged / "session-split.json").write_text(json.dumps(dataset.history))
         staged.rename(output)
     return {

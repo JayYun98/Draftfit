@@ -51,6 +51,15 @@ def _export(receipt, name):
         raise ValueError(
             f"Missing or mismatched {name} digest. Check the batch or retrain."
         )
+    training = receipt["training"]
+    if (
+        name == "checkpoint"
+        and training.get("device") == "mps"
+        and training.get("profile") != "tiny-cpu"
+    ):
+        from .head_updates import check_head_update
+
+        check_head_update(directory.parent, training["metrics"]["optimizer_steps"])
     return directory, expected
 
 
