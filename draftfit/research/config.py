@@ -12,6 +12,7 @@ from draftfit.config.schema import StrictConfigModel
 from draftfit.research.papers.dice.method import DiceRankingConfig
 from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
+from draftfit.research.papers.solospec.config import SoloSpecConfig
 
 
 class Target(StrictConfigModel):
@@ -448,6 +449,7 @@ Recipe = Annotated[
     Union[
         DiceRankingConfig,
         DraftCalibrationConfig,
+        SoloSpecConfig,
         DRealTrainingConfig,
         SessionLookupConfig,
         CastConfig,
