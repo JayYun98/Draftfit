@@ -50,6 +50,7 @@ class _MessageFields(TypedDict, total=False):
     name: str
     tool_calls: list[FunctionCall | CustomCall]
     tool_call_id: str
+    is_error: bool
     reasoning_content: str
     reasoning_details: list[ContentBlock]
 
@@ -131,6 +132,13 @@ def identifier(value):
     return str(value)
 
 
+def _tool_status(raw):
+    flags = [raw[k] for k in ("is_error", "isError") if k in raw]
+    if any(type(value) is not bool for value in flags):
+        raise ValueError("invalid tool error status")
+    return {"is_error": True} if any(flags) else {}
+
+
 def normalize_message(raw):
     role = raw["role"]
     if role not in ("developer", "system", "user", "assistant", "tool", "toolResult"):
@@ -152,6 +160,8 @@ def normalize_message(raw):
         msg["tool_calls"] = [{"type": "function", "function": raw["function_call"]}]
     if role == "toolResult":
         msg.update(role="tool", tool_call_id=identifier(raw["toolCallId"]))
+    if msg["role"] == "tool":
+        msg.update(_tool_status(raw))
     blocks = msg.get("content")
     if (
         isinstance(blocks, list)
@@ -238,6 +248,7 @@ def normalize_blocks(role: Role, parts: list[ContentBlock]) -> Iterator[Message]
             yield {
                 "role": "tool",
                 "tool_call_id": identifier(part.get("tool_use_id") or part.get("id")),
+                **_tool_status(part),
                 "content": part.get(
                     "content", part.get("response", part.get("result"))
                 ),

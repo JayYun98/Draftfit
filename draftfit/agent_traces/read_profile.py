@@ -52,15 +52,15 @@ def read_progress(client, previous, generation):
         ):
             raise ValueError("Only one read of evidence.txt is allowed.")
         return {"read_id": answer.tool["id"]}
-    if (
-        pending
-        and answer.stopped
-        and any(
-            m["role"] == "tool"
-            and m.get("tool_call_id") == pending
-            and m.get("content")
-            for m in generation.prompt["messages"]
-        )
-    ):
+    if not pending:
+        return {}
+    results = [
+        m
+        for m in generation.prompt["messages"]
+        if m["role"] == "tool" and m.get("tool_call_id") == pending
+    ]
+    if len(results) > 1 or any(m.get("is_error") for m in results):
+        raise ValueError("The file read failed or returned conflicting results.")
+    if answer.stopped and results and results[0].get("content"):
         return {"read_returned": True}
     return {}

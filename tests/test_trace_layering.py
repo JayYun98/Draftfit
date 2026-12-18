@@ -28,7 +28,7 @@ def check_dependencies(sources):
     for name, source in sources.items():
         deps = set()
         for path in imports(source):
-            if path.startswith("draftfit.web."):
+            if path == "draftfit.web" or path.startswith("draftfit.web."):
                 raise ValueError(f"{name} imports web")
             if path.startswith(PACKAGE + "."):
                 deps.add(path[len(PACKAGE) + 1 :].split(".")[0])
@@ -66,6 +66,18 @@ class TraceLayeringTest(unittest.TestCase):
             check_dependencies({"a": "from .b import read", "b": "from . import a"})
         with self.assertRaisesRegex(ValueError, "imports web"):
             check_dependencies({"decoder": "def load():\n    from ..web import app"})
+
+    def test_importing_web_as_a_package_is_also_forbidden(self):
+        for source in (
+            "import draftfit.web",
+            "from draftfit import web",
+            "from .. import web",
+        ):
+            with (
+                self.subTest(source=source),
+                self.assertRaisesRegex(ValueError, "imports web"),
+            ):
+                check_dependencies({"decoder": source})
 
     def test_data_only_commands_can_run_when_training_imports_are_unavailable(self):
         script = """

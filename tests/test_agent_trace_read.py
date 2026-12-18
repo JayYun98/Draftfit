@@ -60,6 +60,35 @@ class ReadProfileTests(unittest.TestCase):
             source.unlink()
             self.assertEqual((root / "evidence.txt").read_text(), "read me")
 
+    def test_failed_read_results_do_not_count_as_evidence(self):
+        from draftfit.agent_traces.invocation import messages_for
+        from draftfit.agent_traces.read_profile import read_progress
+
+        for message in (
+            dict(
+                role="user",
+                content=[
+                    dict(
+                        type="tool_result",
+                        tool_use_id="x",
+                        content="denied",
+                        is_error=True,
+                    )
+                ],
+            ),
+            dict(role="toolResult", toolCallId="x", content="denied", isError=True),
+            dict(role="tool", tool_call_id="x", content="denied", is_error=True),
+        ):
+            with self.subTest(message=message):
+                final = Generation(
+                    Answer("local", "ok", 4, 2, True),
+                    dict(messages=messages_for(message)),
+                    {},
+                    {},
+                )
+                with self.assertRaisesRegex(ValueError, "failed"):
+                    read_progress("claude", {"read_id": "x"}, final)
+
     def test_read_routes_reject_unsafe_proposals_and_bind_the_real_tool_result(self):
         engine = SimpleNamespace(info={"model": "local"})
         path = f"/run/{RUN}/read/pi/v1/chat/completions"

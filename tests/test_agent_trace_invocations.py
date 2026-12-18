@@ -76,6 +76,30 @@ class NativeInvocations(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.prepare(ROW)
 
+    def test_declared_vocabulary_bounds_every_native_token(self):
+        nested = {k: v for k, v in ROW.items() if k != "completion_token_ids"}
+        for row in (
+            {**ROW, "prompt_token_ids": [64]},
+            {**ROW, "completion_token_ids": [4, 64]},
+            {**nested, "outputs": {"0": {"token_ids": [4, 64]}}},
+            {**nested, "outputs": {"0": {"token_ids": [4, 63], "index": False}}},
+        ):
+            with self.subTest(row=row):
+                with self.assertRaises(ValueError):
+                    self.prepare(row)
+                self.assertFalse(self.output.exists())
+        self.prepare({**ROW, "completion_token_ids": [0, 63]})
+
+    def test_invalid_vocabulary_in_policy_is_not_ignored(self):
+        policy = json.loads(self.policy.read_text())
+        for size in (True, 0, 2**31 + 1, "64"):
+            target = {**TARGET, "vocab_size": size}
+            self.policy.write_text(json.dumps({**policy, "target_identity": target}))
+            with self.subTest(size=size):
+                with self.assertRaises(ValueError):
+                    self.prepare({**ROW, "target_identity": target})
+                self.assertFalse(self.output.exists())
+
     def test_bad_row_aborts_the_entire_export(self):
         for invalid in (
             {"target_identity": {"model": "other"}},

@@ -121,13 +121,12 @@ class _History:
 
     def _messages(self, row, line):
         raw = row["message"]
-        messages = messages_for(raw)
         if raw.get("stopReason", raw.get("stop_reason")) in INCOMPLETE or row.get(
             "isApiErrorMessage"
         ):
             skip(line, "unfinished assistant output")
             return []
-        return messages
+        return messages_for(raw)
 
     def _entry(self, row, message):
         key = row.get("id" if self.pi else "uuid")
@@ -158,14 +157,19 @@ class _History:
         pending = self.pending
         if (
             pending
-            and assistant
             and not self.pi
+            and typ == "assistant"
             and pending.ident == ident
             and pending.session == sid
             and parent == pending.key
         ):
             parent, previous = self.nodes[parent]
-            _extend_message(previous[0], messages[0])
+            if assistant:
+                _extend_message(previous[0], messages[0])
+            else:
+                # A terminal error applies to every block of this reply. Bypass
+                # the prefix in descendants as well as dropping the pending call.
+                self.pending = None
         elif message or self.pi:
             yield from self.flush()
         if self.pi and typ == "compaction":

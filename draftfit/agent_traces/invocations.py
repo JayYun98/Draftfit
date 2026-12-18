@@ -59,22 +59,27 @@ def _policy(data):
         raise ValueError("Set the expected target identity.")
     if type(limit) is not int or limit < 4:
         raise ValueError("Choose a max_length of at least four.")
-    return roots, encode(target), limit
+    vocab_size = target.get("vocab_size", 2**31)
+    if type(vocab_size) is not int or not 0 < vocab_size <= 2**31:
+        raise ValueError(
+            "Set a positive integral target vocab_size within the token ID range."
+        )
+    return roots, encode(target), limit, vocab_size
 
 
-def _tokens(value):
+def _tokens(value, vocab_size):
     if (
         not isinstance(value, list)
         or not value
-        or not all(type(i) is int and 0 <= i < 2**31 for i in value)
+        or not all(type(i) is int and 0 <= i < vocab_size for i in value)
     ):
         raise ValueError("Expected nonempty native token IDs.")
     return value
 
 
-def _completion(row):
+def _completion(row, vocab_size):
     if "outputs" not in row:
-        return _tokens(row["completion_token_ids"])
+        return _tokens(row["completion_token_ids"], vocab_size)
     outputs = row["outputs"]
     if (
         "completion_token_ids" in row
@@ -85,15 +90,16 @@ def _completion(row):
     output = outputs["0"]
     if (
         output.get("finish_reason", row["finish_reason"]) != row["finish_reason"]
+        or type(output.get("index", 0)) is not int
         or output.get("index", 0) != 0
         or output.get("error") is not None
     ):
         raise ValueError("Inconsistent output status.")
-    return _tokens(output["token_ids"])
+    return _tokens(output["token_ids"], vocab_size)
 
 
 def _invocation(row, policy):
-    roots, target, limit = policy
+    roots, target, limit, vocab_size = policy
     identity = {k: row[k] for k in _ID_FIELDS}
     if not all(map(_valid_id, identity.values())):
         raise ValueError("Missing invocation identity.")
@@ -106,8 +112,8 @@ def _invocation(row, policy):
         or row["finish_reason"] != "stop"
     ):
         raise ValueError("Only successfully stopped invocations are accepted.")
-    prefix = _tokens(row["prompt_token_ids"])
-    completion = _completion(row)
+    prefix = _tokens(row["prompt_token_ids"], vocab_size)
+    completion = _completion(row, vocab_size)
     if len(completion) < 2 or len(prefix) + len(completion) >= limit:
         raise ValueError("Too short or beyond policy length.")
     replay = Replay(prefix + completion, len(prefix))

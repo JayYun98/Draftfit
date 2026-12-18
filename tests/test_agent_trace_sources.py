@@ -143,6 +143,46 @@ class SourceTests(unittest.TestCase):
             first["response"]["tool_calls"][0]["function"]["name"], "lookup"
         )
 
+    def test_interrupted_claude_reply_drops_all_fragments_before_retry(self):
+        def entry(key, parent, role, text, **kwargs):
+            return dict(
+                type=role,
+                sessionId="s",
+                uuid=key,
+                parentUuid=parent,
+                message=msg(role, text, **kwargs),
+            )
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", IncompleteCallWarning)
+            calls = list(
+                self.read(
+                    "claude",
+                    entry("u", None, "user", "question"),
+                    entry("a", "u", "assistant", "prefix", id="reply"),
+                    entry("b", "a", "assistant", "partial", id="reply"),
+                    entry(
+                        "c",
+                        "b",
+                        "assistant",
+                        "cut",
+                        id="reply",
+                        stop_reason="max_tokens",
+                    ),
+                    entry(
+                        "d",
+                        "c",
+                        "assistant",
+                        "retry",
+                        id="done",
+                        stop_reason="end_turn",
+                    ),
+                )
+            )
+        self.assertTrue(any(w.category is IncompleteCallWarning for w in caught))
+        self.assertEqual([c["call_id"] for c in calls], ["done"])
+        self.assertEqual(calls[0]["messages"], [msg("user", "question")])
+
     def test_hermes_backup_trajectory_and_failed(self):
         self.path = self.path.with_suffix(".json")
         self.path.write_text(
