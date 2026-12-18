@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from draftfit.agent_traces.replay_dataset import ReplayDataset, main
 from draftfit.agent_traces.selection import write_examples
-from draftfit.agent_traces.storage import CallSnapshot
+from draftfit.agent_traces.storage import CallSnapshot, file_digest, save
 from draftfit.agent_traces.trainer import _tiny_models, train_dataset
 from draftfit.algorithms.common.dflash_family_model import OnlineDSparkModel
 from draftfit.data.prompt_builder import prepare_prompt_tasks
@@ -199,4 +199,34 @@ class ReplayExportTest(unittest.TestCase):
             )
             self.assertEqual(trained["metrics"]["eval_loss"], losses[3])
             with self.assertRaises(FileExistsError):
+                main(args)
+
+            # Older batches hashed the selected calls but not filtered-out ancestors.
+            legacy = dict(
+                output=str(root / "training"),
+                training=trained,
+                selection=counts,
+                snapshot_sha256=file_digest(selected),
+            )
+            save(root / "result.json", legacy)
+            all_path.write_text("untrusted ancestor data")
+            args[1] = str(root / "recovered")
+            with self.assertRaisesRegex(ValueError, "--legacy-selection"):
+                main(args)
+            args.append("--legacy-selection")
+            main(args)
+            for role in ("train", "eval", "test"):
+                self.assertEqual(
+                    (root / "recovered" / f"{role}.jsonl").read_bytes(),
+                    (output / f"{role}.jsonl").read_bytes(),
+                )
+            recovered = json.loads((root / "recovered/manifest.json").read_text())
+            self.assertEqual(recovered["split_history"], manifest["split_history"])
+            self.assertEqual(recovered["assignment_source"], "legacy_recorded_split")
+            ledger = root / "training/session-split.json"
+            save(
+                root / "result.json",
+                {**legacy, "split_history_sha256": file_digest(ledger)},
+            )
+            with self.assertRaisesRegex(ValueError, "legacy"):
                 main(args)

@@ -174,8 +174,6 @@ def resolve_binaries(values):
         if name not in PROFILES or not value or name in resolved:
             raise ValueError("Use --client-bin CLIENT=PATH once per supported client.")
         path = Path(value).expanduser().absolute()
-        if not path.is_file() or not os.access(path, os.X_OK):
-            raise ValueError(f"Expected an executable file for {name}.")
         resolved[name] = str(path)
     return resolved
 

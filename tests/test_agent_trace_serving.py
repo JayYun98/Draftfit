@@ -241,16 +241,33 @@ class ServerTests(unittest.TestCase):
             return_value=[sys.executable],
         ):
             args = ["install", "--batch", reused, "--output", dest, "--port", port]
+            hermes = folder / "old-hermes"
+            hermes.symlink_to(sys.executable)
+            args += [
+                "--client-bin",
+                "hermes=" + str(hermes),
+                "--client-bin",
+                "pi=" + sys.executable,
+            ]
             result = cli(*args)
+            hermes.unlink()
             self.assertEqual(result["draft_sha256"], status["draft_sha256"])
             with (
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit),
             ):
                 cli(*args)
-        self.assertEqual(
-            json.loads(subprocess.check_output([dest / "status"]))["arm"], "adapted"
-        )
+        after = json.loads(subprocess.check_output([dest / "status"]))
+        self.assertEqual(after["arm"], "adapted")
+        self.assertTrue(after["clients"]["pi"])
+        self.assertFalse(after["clients"]["hermes"])
+        with (
+            patch("draftfit.agent_traces.clients._execute") as run,
+            patch("draftfit.agent_traces.clients._completed"),
+        ):
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["trace", "ask", "pi", "hi", "--port", str(port), *args[-4:]])
+            self.assertEqual(run.call_args.args[1][0][0], sys.executable)
         for client in ROUTES:
             self.assertEqual((dest / ("ask-" + client)).stat().st_mode & 0o777, 0o700)
             self.assertEqual(

@@ -114,11 +114,24 @@ def _export(receipt, name):
     return directory, expected
 
 
+def legacy_selection(receipt):
+    """Pre-ledger-digest selections recorded only a hash of the selected calls."""
+    return (
+        "selection" in receipt
+        and "imported_sha256" not in receipt
+        and "split_history_sha256" not in receipt
+    )
+
+
 def verify_snapshots(receipt, calls, lineage=None):
     """Verify the exact selected calls and pre-selection fork context for replay."""
     try:
         if file_digest(calls) != receipt["snapshot_sha256"]:
             raise ValueError("Selected calls snapshot mismatch.")
+        if legacy_selection(receipt):
+            raise ValueError(
+                "This legacy selection lacks a lineage digest. Use --legacy-selection for a trusted export or train a new batch."
+            )
         if "selection" in receipt:
             source = lineage or calls.with_name("all-calls.jsonl")
             if file_digest(source) != receipt["imported_sha256"]:

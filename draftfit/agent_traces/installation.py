@@ -109,6 +109,9 @@ def _source(args):
 def install(args):
     if not 1 <= args.port <= 65535:
         raise ValueError("Use a port from 1 to 65535.")
+    for name, path in args.binaries.items():
+        if not shutil.which(path):
+            raise ValueError(f"Expected an executable file for {name}.")
     python = _installed_python()
     option, origin, digest, device = _source(args)
     if device not in {"cpu", "mps", "cuda"}:

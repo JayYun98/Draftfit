@@ -11,8 +11,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .lineage import split_call_sessions
-from .receipts import assignment_history, original, verify_snapshots
-from .storage import CallSnapshot, encode
+from .receipts import assignment_history, legacy_selection, original, verify_snapshots
+from .storage import CallSnapshot, encode, file_digest
 from .tokenization import prompt_agreement, tokenize_call
 
 
@@ -135,7 +135,14 @@ class ReplayDataset:
 
 
 def export_partitions(
-    dataset, tokenizer, output, limit, train_budget=None, eval_budget=None
+    dataset,
+    tokenizer,
+    output,
+    limit,
+    train_budget=None,
+    eval_budget=None,
+    *,
+    assignment_source=None,
 ):
     """Publish a new directory only after all partitions have replayed successfully."""
     if output.exists():
@@ -165,6 +172,8 @@ def export_partitions(
             max_length=limit,
             window_budgets=budgets,
         )
+        if assignment_source:
+            report["assignment_source"] = assignment_source
         (staged / "manifest.json").write_text(encode(report) + "\n", encoding="utf8")
         staged.rename(output)
     return report
@@ -186,6 +195,44 @@ def _ledger(calls, explicit, lineage=None):
             if ledger.is_file():
                 explicit = ledger
     return json.loads(explicit.read_text()) if explicit else None
+
+
+def _legacy_dataset(calls):
+    """Replay only selected bytes and existing roles. Never trust unhashed ancestors."""
+    if calls.name != "calls.jsonl":
+        raise ValueError("Expected calls.jsonl from a legacy selection.")
+    receipt = original(calls.parent)
+    if not legacy_selection(receipt):
+        raise ValueError("Only legacy selections can use this recovery mode.")
+    if receipt.get("snapshot_sha256") != file_digest(calls):
+        raise ValueError("Selected calls snapshot mismatch.")
+    if not (Path(receipt["output"]) / "session-split.json").is_file():
+        raise ValueError("Restore the original legacy session-split.json.")
+    history = assignment_history(receipt)
+    dataset = ReplayDataset(CallSnapshot(calls), history)
+    if dataset.split != receipt["training"]["split"] or dataset.history != history:
+        raise ValueError("Cannot reproduce the recorded legacy assignments.")
+    return dataset
+
+
+def _dataset(args):
+    if args.legacy_selection:
+        if args.previous_split or args.lineage_calls:
+            raise ValueError(
+                "Legacy recovery uses the original ledger and selected calls only."
+            )
+        return _legacy_dataset(args.calls)
+    lineage = args.lineage_calls
+    if lineage is None and args.calls.name == "calls.jsonl":
+        sibling = args.calls.with_name("all-calls.jsonl")
+        if sibling.is_file():
+            lineage = sibling
+    previous = _ledger(args.calls, args.previous_split, lineage)
+    return ReplayDataset(
+        CallSnapshot(args.calls),
+        previous,
+        CallSnapshot(lineage) if lineage else None,
+    )
 
 
 def main(argv=None):
@@ -214,6 +261,11 @@ def main(argv=None):
     parser.add_argument(
         "--max-length", required=True, type=int, help="Maximum tokens per window"
     )
+    parser.add_argument(
+        "--legacy-selection",
+        action="store_true",
+        help="Recover a trusted pre-digest text batch using only its selected calls and saved session roles.",
+    )
     parser.add_argument("--max-train-windows", type=int)
     parser.add_argument("--max-eval-windows", type=int)
     args = parser.parse_args(argv)
@@ -221,21 +273,11 @@ def main(argv=None):
         n is not None and n < 1 for n in (args.max_train_windows, args.max_eval_windows)
     ):
         parser.error("use max-length >= 4 and positive window budgets")
-    lineage = args.lineage_calls
-    if lineage is None and args.calls.name == "calls.jsonl":
-        sibling = args.calls.with_name("all-calls.jsonl")
-        if sibling.is_file():
-            lineage = sibling
-    previous = _ledger(args.calls, args.previous_split, lineage)
+    dataset = _dataset(args)
     tokenizer = AutoTokenizer.from_pretrained(
         args.tokenizer_dir or TARGET,
         revision=None if args.tokenizer_dir else REVISION,
         local_files_only=True,
-    )
-    dataset = ReplayDataset(
-        CallSnapshot(args.calls),
-        previous,
-        CallSnapshot(lineage) if lineage else None,
     )
     report = export_partitions(
         dataset,
@@ -244,6 +286,7 @@ def main(argv=None):
         args.max_length,
         args.max_train_windows,
         args.max_eval_windows,
+        assignment_source="legacy_recorded_split" if args.legacy_selection else None,
     )
     print(encode(report["windows"]))
 
