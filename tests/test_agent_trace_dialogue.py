@@ -1,15 +1,68 @@
 """The second question must see the previous exchange, never another run."""
 
+import contextlib
+import io
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from draftfit.agent_traces.clients import health
 from draftfit.agent_traces.engine import Generation, model_input
 from draftfit.agent_traces.replies import Answer
+from draftfit.cli import main
 from tests.test_agent_trace_serving import RUN, post, running
 
 
 class DialogueTest(unittest.TestCase):
+    def test_embedded_server_is_private_and_closes_on_error_or_exit(self):
+        command = [
+            "trace",
+            "launch",
+            "pi",
+            "--device",
+            "cpu",
+            "--client-bin",
+            "pi=" + sys.executable,
+        ]
+        observed = []
+
+        def use(args):
+            status = health(args.port)
+            observed.append(
+                (args.port, status["capture_enabled"], args.capture_session)
+            )
+            self.assertFalse(status["tools_enabled"] or status["read_enabled"])
+            if args.capture_session:
+                raise SystemExit(7)
+
+        engine = SimpleNamespace(info={"mode": "greedy-text", "model": "local"})
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch("draftfit.agent_traces.engine.Engine", return_value=engine) as load,
+            patch("draftfit.agent_traces.clients.chat", side_effect=use),
+        ):
+            with (
+                self.assertRaises(SystemExit),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                main([*command, "--capture", temp])
+            load.assert_not_called()
+            main(command)
+            with self.assertRaises(SystemExit) as failure:
+                main([*command, "--capture", temp, "--capture-session", "day1"])
+            self.assertEqual(failure.exception.code, 7)
+            self.assertEqual(
+                [(flag, s) for _, flag, s in observed], [(False, None), (True, "day1")]
+            )
+            self.assertTrue((Path(temp) / "otlp").is_dir())
+            for port, _, _ in observed:
+                with self.assertRaisesRegex(ValueError, "No Draftfit service"):
+                    health(port)
+
     def test_stateless_turns_replay_only_the_previous_user_and_assistant(self):
         from draftfit.agent_traces.dialogue import forwarded_turn
 

@@ -320,6 +320,16 @@ class ServerTests(unittest.TestCase):
             )
             self.assertIn("--client-bin=" + override, chat)
             self.assertEqual(chat[-3:], ["--capture-session=a:1", "--", "hermes"])
+            launch = json.loads(
+                subprocess.check_output(
+                    [dest / "launch-capture", "pi", "dir 1", "topic"]
+                )
+            )
+            self.assertIn("--client-bin=" + override, launch)
+            self.assertNotIn("--port", launch)
+            self.assertEqual(
+                launch[-4:], ["--capture=dir 1", "--capture-session=topic", "--", "pi"]
+            )
             prompt = '--port $(echo other) "line"\nnext'
             args = json.loads(
                 subprocess.check_output([dest / "capture-codex", "session:2", prompt])

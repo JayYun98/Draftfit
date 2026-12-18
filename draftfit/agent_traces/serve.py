@@ -224,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
         self._reply(200, body, media)
 
 
-def serve(args):
+def _service(args):
     from .engine import Engine
 
     arm = args.arm or ("adapted" if args.batch or args.bundle else "target")
@@ -237,16 +237,43 @@ def serve(args):
         bundle=args.bundle,
         expected=args.expect_draft,
     )
-    with Service(
+    return Service(
         engine,
         args.port,
         args.capture,
         allow_tools=args.allow_tools,
         allow_read=args.allow_read,
-    ) as server:
+    )
+
+
+def launch(args):
+    """Own the HTTP listener for one foreground chat; never attach to existing services."""
+    from .clients import chat, require_client
+
+    require_client(args)
+    if (args.capture is None) != (args.capture_session is None):
+        raise ValueError(
+            "To record, supply both --capture DIR and --capture-session ID."
+        )
+    print("Loading the local model for this conversation…", file=sys.stderr, flush=True)
+    with _service(args) as server:
+        args.port = server.server_port
+        worker = threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.05}
+        )
+        worker.start()
+        try:
+            chat(args)
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def serve(args):
+    with _service(args) as server:
         print(
             encode(
-                {**engine.info, "url": f"http://127.0.0.1:{server.server_port}"}
+                {**server.engine.info, "url": f"http://127.0.0.1:{server.server_port}"}
             ).decode(),
             flush=True,
         )

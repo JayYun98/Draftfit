@@ -52,7 +52,14 @@ def _launcher(path, command, usage="", suffix=""):
     path.chmod(0o700)
 
 
-def _shortcuts(dest, server, common, pin):
+def _shortcuts(dest, server, common, pin, launch):
+    _launcher(dest / "launch", launch, "client", ' -- "$1"')
+    _launcher(
+        dest / "launch-capture",
+        launch,
+        "client directory session",
+        ' --capture="$2" --capture-session="$3" -- "$1"',
+    )
     _launcher(dest / "serve", server)
     _launcher(dest / "serve-capture", server, "directory", ' --capture="$1"')
     _launcher(dest / "serve-read", [*server, "--allow-read"])
@@ -122,14 +129,17 @@ def install(args):
             "Choose an installation directory outside the batch or bundle."
         )
     common = [*python, "-m", "draftfit.cli", "trace"]
-    pin = ["--port", args.port, "--expect-draft", digest]
+    pin = ["--expect-draft", digest]
+    port = ["--port", args.port]
+    model = ["--device", device, option, origin]
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
-        server = [*common, "serve", *pin, "--device", device, option, origin]
+        server = [*common, "serve", *port, *pin, *model]
         pin.extend(
             f"--client-bin={name}={path}" for name, path in args.binaries.items()
         )
-        _shortcuts(dest, server, common, pin)
+        launch = [*common, "launch", *pin, *model]
+        _shortcuts(dest, server, common, [*port, *pin], launch)
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
         raise

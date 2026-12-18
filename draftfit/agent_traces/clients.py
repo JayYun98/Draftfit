@@ -65,11 +65,16 @@ def endpoint(client, port, session, run, read):
     return url
 
 
-def _check(args):
+def require_client(args):
     if not shutil.which(binary(args.client, args.binaries)):
         raise ValueError(
             f"Install {binary(args.client, args.binaries)} and make it available on PATH."
         )
+    endpoint(args.client, args.port, args.capture_session, None, bool(args.read_file))
+
+
+def _check(args):
+    require_client(args)
     before = health(args.port, args.expect_draft)
     if args.read_file and not before.get("read_enabled"):
         raise ValueError(

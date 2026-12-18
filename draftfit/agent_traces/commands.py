@@ -119,7 +119,7 @@ def _train(args):
 
 
 def _serve(args):
-    from .serve import serve
+    from .serve import launch, serve
 
     if (
         not 0 <= args.port <= 65535
@@ -129,7 +129,10 @@ def _serve(args):
         raise ValueError(
             "Use port 0–65535, 1–4096 output tokens and 1–32768 prompt tokens."
         )
-    serve(args)
+    if args.embedded:
+        launch(args)
+    else:
+        serve(args)
 
 
 def _forward(args):
@@ -272,12 +275,24 @@ def _agent_commands(actions):
     conversation = actions.add_parser(
         "chat", help="Start a temporary conversation, one message per line"
     )
-    for command in (agent, conversation):
+    launch = actions.add_parser(
+        "launch", help="Load the model, chat and stop in the same terminal"
+    )
+    launch.set_defaults(
+        run=_serve,
+        embedded=True,
+        port=0,
+        read_file=None,
+        allow_read=False,
+        allow_tools=False,
+    )
+    for command in (agent, conversation, launch):
         command.add_argument("client", choices=sorted(PROFILES))
         command.add_argument(
             "--capture-session",
             help="Opt into recording this conversation with this ID",
         )
+    for command in (agent, conversation):
         command.add_argument("--port", type=int, default=8091)
     conversation.set_defaults(run=chat, read_file=None)
     agent.add_argument("prompt")
@@ -287,14 +302,10 @@ def _agent_commands(actions):
         help="Let the client read a temporary copy of one UTF-8 text file (up to 16 KiB)",
     )
     agent.set_defaults(run=ask)
-    return agent, conversation, check
+    return agent, conversation, launch, check
 
 
-def _serving_commands(actions):
-    setup = _installation_commands(actions)
-    agent, conversation, check = _agent_commands(actions)
-    serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
-    serve.set_defaults(run=_serve)
+def _model_options(serve):
     serving_source = serve.add_mutually_exclusive_group()
     serving_source.add_argument("--bundle", type=Path, help="Requires --expect-draft")
     serving_source.add_argument(
@@ -304,15 +315,29 @@ def _serving_commands(actions):
     )
     serve.add_argument("--arm", choices=("target", "baseline", "adapted"))
     serve.add_argument("--device", choices=("mps", "cuda", "cpu"), required=True)
-    serve.add_argument("--port", type=int, default=8091)
     serve.add_argument("--max-tokens", type=int, default=256)
     serve.add_argument("--max-prompt", type=int, default=16384)
+    serve.add_argument(
+        "--capture",
+        type=Path,
+        help="Private spool root for explicitly enrolled sessions",
+    )
+
+
+def _serving_commands(actions):
+    setup = _installation_commands(actions)
+    agent, conversation, launch, check = _agent_commands(actions)
+    serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
+    serve.set_defaults(run=_serve, embedded=False)
+    _model_options(serve)
+    _model_options(launch)
+    serve.add_argument("--port", type=int, default=8091)
     serve.add_argument(
         "--allow-read",
         action="store_true",
         help="Enable one constrained client-side read per file question",
     )
-    for item in (agent, conversation, check, setup):
+    for item in (agent, conversation, launch, check, setup):
         item.add_argument(
             "--client-bin",
             action="append",
@@ -320,7 +345,7 @@ def _serving_commands(actions):
             metavar="CLIENT=PATH",
             help="Run an existing client executable instead of searching PATH. Repeat once per client.",
         )
-    for item in (agent, conversation, serve, check, setup):
+    for item in (agent, conversation, launch, serve, check, setup):
         item.add_argument(
             "--expect-draft", help="Require an adapted draft with this SHA-256 digest"
         )
@@ -328,11 +353,6 @@ def _serving_commands(actions):
         "--allow-tools",
         action="store_true",
         help="Enable single function proposals under /tools only",
-    )
-    serve.add_argument(
-        "--capture",
-        type=Path,
-        help="Private spool root for explicitly enrolled sessions",
     )
 
 
