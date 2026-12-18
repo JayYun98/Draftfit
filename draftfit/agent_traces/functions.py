@@ -47,7 +47,34 @@ def _definition(spec):
     return {"type": "function", "function": fn}
 
 
-def definitions(request):
+def qualified_name(namespace, name):
+    """The dot is reserved for a single Responses namespace, never a leaf name."""
+    if (
+        not isinstance(namespace, str)
+        or not _NAME.fullmatch(namespace)
+        or not _NAME.fullmatch(name)
+    ):
+        raise ValueError("Invalid namespace or function name.")
+    return namespace + "." + name
+
+
+def _expand(spec, namespaces):
+    if not namespaces or spec.get("type") != "namespace":
+        yield _definition(spec)
+        return
+    members = spec["tools"]
+    if not isinstance(members, list) or not 0 < len(members) <= 128:
+        raise ValueError("Expected one nonempty function namespace.")
+    for member in members:
+        if member.get("type") != "function":
+            raise ValueError("Only one level of namespaced functions is supported.")
+        tool = _definition(member)
+        fn = tool["function"]
+        fn["name"] = qualified_name(spec["name"], fn["name"])
+        yield tool
+
+
+def definitions(request, *, namespaces=False):
     """Only auto and disabled tools are supported. Preserve the order of the functions."""
     choice = request.get("tool_choice", "auto")
     if isinstance(choice, dict):
@@ -59,7 +86,9 @@ def definitions(request):
     specs = request.get("tools") or []
     if not isinstance(specs, list) or len(specs) > 128:
         raise ValueError("Expected at most 128 function definitions.")
-    tools = [_definition(spec) for spec in specs]
+    tools = [tool for spec in specs for tool in _expand(spec, namespaces)]
+    if len(tools) > 128:
+        raise ValueError("Expected at most 128 functions across namespaces.")
     if len({t["function"]["name"] for t in tools}) != len(tools):
         raise ValueError("Duplicate tool name.")
     return tools

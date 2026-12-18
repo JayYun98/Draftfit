@@ -2,6 +2,8 @@
 
 import json
 
+from .functions import qualified_name
+
 CHAT = "/v1/chat/completions"
 RESPONSES = "/v1/responses"
 MESSAGES = "/v1/messages"
@@ -24,6 +26,9 @@ def response_item(item):
     if kind == "message":
         return {"role": item["role"], "content": item["content"]}
     if kind in ("function_call", "custom_tool_call"):
+        name = item["name"]
+        if item.get("namespace") is not None:
+            name = qualified_name(item["namespace"], name)
         typ, arg = (
             ("function", "arguments")
             if kind == "function_call"
@@ -36,7 +41,7 @@ def response_item(item):
                 {
                     "type": typ,
                     "id": item["call_id"],
-                    typ: {"name": item["name"], arg: item[arg]},
+                    typ: {"name": name, arg: item[arg]},
                 }
             ],
         }

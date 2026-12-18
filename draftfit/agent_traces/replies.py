@@ -109,12 +109,15 @@ def _messages(answer, stream):
 
 def _response_item(answer, status):
     if answer.tool:
+        function = dict(answer.tool["function"])
+        if "." in function["name"]:
+            function["namespace"], function["name"] = function["name"].split(".", 1)
         return dict(
             id="fc_" + token_hex(12),
             type="function_call",
             call_id=answer.tool["id"],
             status=status,
-            **answer.tool["function"],
+            **function,
         )
     part = dict(type="output_text", text=answer.text, annotations=[])
     return dict(

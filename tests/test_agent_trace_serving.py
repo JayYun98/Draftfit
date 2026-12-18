@@ -204,6 +204,42 @@ class ServerTests(unittest.TestCase):
 
 
 class NativeToolTests(unittest.TestCase):
+    def test_codex_namespaces_roundtrip_without_ambiguous_leaf_calls(self):
+        specs = [
+            {
+                "type": "namespace",
+                "name": server,
+                "tools": [{"type": "function", **TOOL["function"]}],
+            }
+            for server in ("mcp__first", "mcp__second")
+        ]
+        body = dict(input="Find birch.", tools=specs)
+        tools = model_input("codex", body, tools=True)["tools"]
+        with self.assertRaisesRegex(ValueError, "Undeclared"):
+            proposal(COMMAND, tools)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            model_input("codex", dict(body, tools=[specs[0], specs[0]]), tools=True)
+        name = "mcp__second.lookup"
+        command = COMMAND.replace("lookup", name)
+        call = proposal(command, tools).as_call("id1")
+        answer = Answer("local", command, 8, 12, True, call)
+        _, output = response_body(ROUTES["codex"], answer, False)
+        response = json.loads(output)
+        (wire,) = response["output"]
+        self.assertEqual((wire["namespace"], wire["name"]), ("mcp__second", "lookup"))
+        self.assertEqual(reply_for("codex", response)["tool_calls"], [call])
+        history = dict(
+            body,
+            input=[
+                wire,
+                {"type": "function_call_output", "call_id": "id1", "output": "record"},
+            ],
+        )
+        self.assertEqual(
+            model_input("codex", history, tools=True)["messages"][0]["tool_calls"],
+            [call],
+        )
+
     def test_tool_history_and_real_token_boundaries_survive_capture(self):
         engine = object.__new__(Engine)
         engine.target, engine.tokenizer, _ = _tiny_models()

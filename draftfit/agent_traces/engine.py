@@ -37,7 +37,7 @@ def model_input(client, request, *, tools=False):
         "chat_template_kwargs": {"enable_thinking": False},
     }
     if tools:
-        if specs := definitions(request):
+        if specs := definitions(request, namespaces=client == "codex"):
             prompt["tools"] = specs
     elif request.get("tool_choice", "auto") not in (
         "auto",
