@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .lineage import split_call_sessions
-from .receipts import assignment_history, original
+from .receipts import assignment_history, original, verify_snapshots
 from .storage import CallSnapshot, encode
 from .tokenization import prompt_agreement, tokenize_call
 
@@ -170,10 +170,12 @@ def export_partitions(
     return report
 
 
-def _ledger(calls, explicit):
+def _ledger(calls, explicit, lineage=None):
     if calls.name == "calls.jsonl":
         if (calls.parent / "result.json").is_file():
-            recorded = assignment_history(original(calls.parent))
+            receipt = original(calls.parent)
+            recorded = assignment_history(receipt)
+            verify_snapshots(receipt, calls, lineage)
             if explicit and json.loads(explicit.read_text()) != recorded:
                 raise ValueError(
                     "The supplied ledger conflicts with this batch's session-split.json."
@@ -224,7 +226,7 @@ def main(argv=None):
         sibling = args.calls.with_name("all-calls.jsonl")
         if sibling.is_file():
             lineage = sibling
-    previous = _ledger(args.calls, args.previous_split)
+    previous = _ledger(args.calls, args.previous_split, lineage)
     tokenizer = AutoTokenizer.from_pretrained(
         args.tokenizer_dir or TARGET,
         revision=None if args.tokenizer_dir else REVISION,

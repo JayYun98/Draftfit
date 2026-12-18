@@ -133,6 +133,41 @@ def test_reused_export_is_actionable_but_missing_source_is_not(tmp_path):
         assert "serve_command" not in unavailable
 
 
+def test_missing_latest_success_does_not_roll_back_session_history(tmp_path):
+    data = tmp_path / "inbox"
+    data.mkdir()
+    app = create_app(tmp_path, tmp_path / "state", allow_local_execution=True)
+    with TestClient(app) as client:
+        login(client)
+        client.post(
+            API + "/sources", json=dict(kind="otel", path=str(data))
+        ).raise_for_status()
+        client.put(
+            API + "/schedule",
+            json=dict(recipe="tiny-cpu", enabled=False, interval_minutes=30),
+        ).raise_for_status()
+        store = app.state.store
+        for name in ("first", "newest"):
+            folder = "trace-batches/" + name
+            store.path(folder).mkdir(parents=True)
+            if name == "first":
+                (store.path(folder) / "result.json").write_text("{}")
+            store.put(
+                "job",
+                dict(
+                    id=name,
+                    name="trace-training",
+                    status="succeeded",
+                    metadata={"folder": folder},
+                ),
+            )
+        result = client.post(API + "/run")
+        assert result.status_code == 409
+        assert "result.json" in result.text
+        assert len(store.list("job")) == 2
+        assert len(list(store.path("trace-batches").iterdir())) == 2
+
+
 def test_disable_after_checkpoint_has_moved(tmp_path):
     base = tmp_path / "base"
     base.mkdir()

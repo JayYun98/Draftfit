@@ -132,6 +132,57 @@ class ServerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest"):
                 Engine(reused, "adapted", "cpu", 16, 256)
 
+    def test_replay_and_evaluation_require_the_recorded_snapshot_and_assignments(self):
+        from draftfit.agent_traces.receipts import comparison
+        from draftfit.agent_traces.replay_dataset import _ledger
+        from draftfit.agent_traces.storage import file_digest, save
+
+        with tempfile.TemporaryDirectory() as temp:
+            batch = Path(temp) / "first"
+            cli(
+                "train",
+                "--recipe",
+                "tiny-cpu",
+                "--source",
+                "transcript",
+                "examples/data/agent_traces/three-sessions.jsonl",
+                "--output",
+                batch,
+            )
+            receipt = batch / "result.json"
+            calls_path = batch / "calls.jsonl"
+            recorded = json.loads(receipt.read_text())
+            split = recorded["training"]["split"]
+            split["test"], split["train"] = split["train"], split["test"]
+            save(receipt, recorded)
+            with (
+                self.subTest("swapped split"),
+                self.assertRaisesRegex(ValueError, "session-split"),
+            ):
+                comparison(batch)
+            split["test"], split["train"] = split["train"], split["test"]
+            save(receipt, recorded)
+            content = calls_path.read_bytes()
+            calls_path.write_bytes(content + b" ")
+            with (
+                self.subTest("modified call"),
+                self.assertRaisesRegex(ValueError, "snapshot"),
+            ):
+                _ledger(calls_path, None)
+            calls_path.write_bytes(content)
+            history = batch / "all-calls.jsonl"
+            history.write_bytes(content)
+            save(
+                receipt,
+                {**recorded, "selection": {}, "imported_sha256": file_digest(history)},
+            )
+            history.write_bytes(content + b" ")
+            with (
+                self.subTest("modified lineage"),
+                self.assertRaisesRegex(ValueError, "snapshot"),
+            ):
+                _ledger(calls_path, None)
+
     def test_broken_reuse_never_loses_the_session_history_or_fresh_snapshot(self):
         from draftfit.agent_traces.batch import _previous, _reuse
         from draftfit.agent_traces.replay_dataset import _ledger

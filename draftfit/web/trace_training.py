@@ -305,19 +305,22 @@ class TraceTraining:
         jobs = self.store.list("job")
         if any(job["status"] in ACTIVE for job in jobs):
             raise HTTPException(409, "A workspace job is active.")
-        relative = "trace-batches/" + uuid.uuid4().hex
-        folder = self.store.path(relative)
-        folder.mkdir(parents=True, mode=0o700)
         previous = next(
             (
                 self.store.path(j["metadata"]["folder"]) / "result.json"
                 for j in jobs
-                if j["name"] == "trace-training"
-                and j["status"] == "succeeded"
-                and (self.store.path(j["metadata"]["folder"]) / "result.json").is_file()
+                if j["name"] == "trace-training" and j["status"] == "succeeded"
             ),
             None,
         )
+        if previous is not None and not previous.is_file():
+            raise HTTPException(
+                409,
+                "Restore result.json from the latest successful trace batch before training.",
+            )
+        relative = "trace-batches/" + uuid.uuid4().hex
+        folder = self.store.path(relative)
+        folder.mkdir(parents=True, mode=0o700)
         manifest = folder / "manifest.json"
         save(
             manifest,

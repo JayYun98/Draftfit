@@ -114,6 +114,23 @@ def _export(receipt, name):
     return directory, expected
 
 
+def verify_snapshots(receipt, calls, lineage=None):
+    """Verify the exact selected calls and pre-selection fork context for replay."""
+    try:
+        if file_digest(calls) != receipt["snapshot_sha256"]:
+            raise ValueError("Selected calls snapshot mismatch.")
+        if "selection" in receipt:
+            source = lineage or calls.with_name("all-calls.jsonl")
+            if file_digest(source) != receipt["imported_sha256"]:
+                raise ValueError("Lineage snapshot mismatch.")
+        elif lineage is not None:
+            raise ValueError("Unexpected lineage snapshot for this batch.")
+    except (OSError, KeyError) as exc:
+        raise ValueError(
+            "Restore the original snapshot and its recorded digest."
+        ) from exc
+
+
 def reusable(receipt):
     """A complete match must still be replayable, evaluable and deployable."""
     batch = Path(receipt["output"]).parent
@@ -121,13 +138,7 @@ def reusable(receipt):
         training = _training(receipt)
         if training.get("profile") == "tiny-cpu" and not receipt.get("target_sha256"):
             return False
-        if file_digest(batch / "calls.jsonl") != receipt["snapshot_sha256"]:
-            return False
-        if (
-            "selection" in receipt
-            and file_digest(batch / "all-calls.jsonl") != receipt["imported_sha256"]
-        ):
-            return False
+        verify_snapshots(receipt, batch / "calls.jsonl")
         for name in ("baseline", "checkpoint"):
             _export(receipt, name)
     except (OSError, ValueError, KeyError, TypeError):
@@ -163,6 +174,8 @@ def comparison(batch):
     """Allow older evaluation receipts while checking all available export digests."""
     receipt = original(batch)
     _training(receipt)
+    if "split_history_sha256" in receipt or "split_history" in receipt["training"]:
+        assignment_history(receipt)
     for name in ("baseline", "checkpoint"):
         if name + "_sha256" in receipt:
             _export(receipt, name)
