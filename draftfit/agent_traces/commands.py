@@ -254,8 +254,9 @@ def _installation_commands(actions):
 
 
 def _agent_commands(actions):
-    from .clients import PROFILES, ask
+    from .clients import ask, chat
     from .installation import status
+    from .profiles import PROFILES
 
     check = actions.add_parser(
         "status", help="Check the local server, draft digest and clients on PATH"
@@ -265,24 +266,30 @@ def _agent_commands(actions):
     agent = actions.add_parser(
         "ask", help="Run an installed client once with a local text profile"
     )
-    agent.add_argument("client", choices=sorted(PROFILES))
+    conversation = actions.add_parser(
+        "chat", help="Start a temporary conversation, one message per line"
+    )
+    for command in (agent, conversation):
+        command.add_argument("client", choices=sorted(PROFILES))
+        command.add_argument(
+            "--capture-session",
+            help="Opt into recording this conversation with this ID",
+        )
+        command.add_argument("--port", type=int, default=8091)
+    conversation.set_defaults(run=chat, read_file=None)
     agent.add_argument("prompt")
     agent.add_argument(
         "--read-file",
         type=Path,
         help="Let the client read a temporary copy of one UTF-8 text file (up to 16 KiB)",
     )
-    agent.add_argument(
-        "--capture-session", help="Opt into recording this conversation with this ID"
-    )
-    agent.add_argument("--port", type=int, default=8091)
     agent.set_defaults(run=ask)
-    return agent, check
+    return agent, conversation, check
 
 
 def _serving_commands(actions):
     setup = _installation_commands(actions)
-    agent, check = _agent_commands(actions)
+    agent, conversation, check = _agent_commands(actions)
     serve = actions.add_parser("serve", help="Start a local greedy text endpoint")
     serve.set_defaults(run=_serve)
     serving_source = serve.add_mutually_exclusive_group()
@@ -302,7 +309,15 @@ def _serving_commands(actions):
         action="store_true",
         help="Enable one constrained client-side read per file question",
     )
-    for item in (agent, serve, check, setup):
+    for item in (agent, conversation, check, setup):
+        item.add_argument(
+            "--client-bin",
+            action="append",
+            default=[],
+            metavar="CLIENT=PATH",
+            help="Run an existing client executable instead of searching PATH. Repeat once per client.",
+        )
+    for item in (agent, conversation, serve, check, setup):
         item.add_argument(
             "--expect-draft", help="Require an adapted draft with this SHA-256 digest"
         )
@@ -334,6 +349,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     old = os.umask(0o077)
     try:
+        if hasattr(args, "client_bin"):
+            from .profiles import resolve_binaries
+
+            args.binaries = resolve_binaries(args.client_bin)
         args.run(args)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

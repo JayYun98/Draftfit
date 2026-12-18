@@ -13,30 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .capture import Capture
-from .loopback import local_request, read_request
+from .loopback import frames, local_request, read_request
 from .protocols import ROUTES, Stream, prefix_for, reply_for, require
 from .spool import MAX_BATCH, private_dir
-
-
-def frames(response):
-    total = 0
-    frame = bytearray()
-    while True:
-        line = response.readline(MAX_BATCH - total + 1)
-        total += len(line)
-        require(total <= MAX_BATCH)
-        if not line:
-            require(not frame)
-            return
-        frame.extend(line)
-        if line in (b"\r\n", b"\n"):
-            data = [
-                s[5:].removeprefix(b" ")
-                for s in frame.splitlines()
-                if s.startswith(b"data:")
-            ]
-            yield bytes(frame), b"\n".join(data)
-            frame.clear()
 
 
 class Gateway(ThreadingHTTPServer):

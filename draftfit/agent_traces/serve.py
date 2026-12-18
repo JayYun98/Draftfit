@@ -103,6 +103,8 @@ class Service(ThreadingHTTPServer):
                     route.client, self.receipts.get(route.run, {}), result
                 )
             answer = result.answer
+            if not answer.stopped:
+                progress["incomplete"] = True
             capture = bool(
                 route.session and answer.stopped and (answer.text or answer.tool)
             )

@@ -68,6 +68,8 @@ def post(server, path, body, headers=None):
             {"Content-Type": "application/json", **(headers or {})},
         )
         r = conn.getresponse()
+        if r.headers.get_content_type() == "text/event-stream":
+            return r.status, r.read()
         return r.status, json.loads(r.read())
     finally:
         conn.close()
@@ -284,7 +286,23 @@ class ServerTests(unittest.TestCase):
                     return_value=({"device": "mps"}, None, "a" * 64),
                 ),
             ):
-                cli("install", "--batch", root / "batch", "--output", dest)
+                hermes = root / "agent's actual executable"
+                hermes.symlink_to(sys.executable)
+                override = "hermes=" + str(hermes)
+                cli(
+                    "install",
+                    "--batch",
+                    root / "batch",
+                    "--output",
+                    dest,
+                    "--client-bin",
+                    override,
+                )
+            chat = json.loads(
+                subprocess.check_output([dest / "capture-chat", "hermes", "a:1"])
+            )
+            self.assertIn("--client-bin=" + override, chat)
+            self.assertEqual(chat[-3:], ["--capture-session=a:1", "--", "hermes"])
             prompt = '--port $(echo other) "line"\nnext'
             args = json.loads(
                 subprocess.check_output([dest / "capture-codex", "session:2", prompt])
@@ -298,6 +316,7 @@ class ServerTests(unittest.TestCase):
             ordinary = json.loads(subprocess.check_output([dest / "serve"]))
             self.assertFalse(any(x.startswith("--capture") for x in ordinary))
             self.assertNotIn("--allow-read", ordinary)
+            self.assertNotIn("--client-bin=" + override, ordinary)
             read = json.loads(
                 subprocess.check_output(
                     [dest / "capture-read", "pi", "case", logdir, prompt]
@@ -343,7 +362,7 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(post(server, enrolled, QUESTION)[0], 200)
             self.assertEqual(
                 _get(server.server_port, "/receipts/" + RUN),
-                {"completed": 2, "captured": 1},
+                {"completed": 2, "captured": 1, "incomplete": True},
             )
             self.assertEqual(health(server.server_port)["completed"], 3)
             files = list((Path(temp) / "otlp").glob("*.json"))

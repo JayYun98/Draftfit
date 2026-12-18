@@ -2,6 +2,7 @@
 
 import json
 
+from .protocols import require
 from .spool import MAX_BATCH
 
 
@@ -43,3 +44,24 @@ def read_request(handler):
     ):
         raise ValueError("Expected one model request.")
     return raw, request
+
+
+def frames(response):
+    total = 0
+    frame = bytearray()
+    while True:
+        line = response.readline(MAX_BATCH - total + 1)
+        total += len(line)
+        require(total <= MAX_BATCH)
+        if not line:
+            require(not frame)
+            return
+        frame.extend(line)
+        if line in (b"\r\n", b"\n"):
+            data = [
+                s[5:].removeprefix(b" ")
+                for s in frame.splitlines()
+                if s.startswith(b"data:")
+            ]
+            yield bytes(frame), b"\n".join(data)
+            frame.clear()

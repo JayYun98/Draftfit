@@ -1,10 +1,9 @@
-"""One-shot, opt-in CLI profiles for the loopback Draftfit text service."""
+"""Opt-in CLI profiles for the loopback Draftfit text service."""
 
 from __future__ import annotations
 
 import http.client
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -13,147 +12,8 @@ from pathlib import Path
 from secrets import token_hex
 from tempfile import TemporaryDirectory
 
-from .read_profile import instruction, stage_text
-
-MODEL = "draftfit-local"
-LOCAL_KEY = "draftfit-loopback"
-
-
-def _pi(folder, origin, read):
-    config = dict(
-        baseUrl=origin + "/v1",
-        api="openai-completions",
-        apiKey=LOCAL_KEY,
-        models=[dict(id=MODEL, name="Draftfit")],
-    )
-    (folder / "models.json").write_text(json.dumps({"providers": {"draftfit": config}}))
-    return [
-        "-p",
-        "--provider",
-        "draftfit",
-        "--model",
-        MODEL,
-        "--no-session",
-        "--no-extensions",
-        "--no-skills",
-        "--no-context-files",
-        *(["--tools", "read"] if read else ["--no-tools"]),
-    ], {"PI_CODING_AGENT_DIR": str(folder)}
-
-
-def _codex(folder, origin, read):
-    provider = {
-        "name": "Draftfit",
-        "base_url": origin + "/v1",
-        "wire_api": "responses",
-        "supports_websockets": False,
-        "requires_openai_auth": False,
-    }
-    options = [
-        'model_provider="draftfit"',
-        f"log_dir={json.dumps(str(folder))}",
-        f"sqlite_home={json.dumps(str(folder))}",
-        'cli_auth_credentials_store="file"',
-    ] + [f"model_providers.draftfit.{k}={json.dumps(v)}" for k, v in provider.items()]
-    args = [
-        "exec",
-        "--skip-git-repo-check",
-        "--ephemeral",
-        "--ignore-user-config",
-        "--ignore-rules",
-        "--sandbox",
-        "read-only",
-        "-m",
-        MODEL,
-    ]
-    if read:
-        server = folder / "evidence_mcp.py"
-        shutil.copyfile(Path(__file__).with_name(server.name), server)
-        options += [
-            f"mcp_servers.evidence.command={json.dumps(sys.executable)}",
-            f'mcp_servers.evidence.args=["-I", "-S", {json.dumps(str(server))}]',
-            'web_search="disabled"',
-        ]
-        for feature in ("shell_tool", "tool_search", "goals", "multi_agent"):
-            args.extend(["--disable", feature])
-    for feature in ("hooks", "apps", "plugins", "shell_snapshot"):
-        args.extend(["--disable", feature])
-    for option in options:
-        args.extend(["-c", option])
-    return args, {}
-
-
-def _claude(folder, origin, read):
-    tools = ["Read", "--allowedTools", "Read", "--max-turns", "3"] if read else [""]
-    return [
-        "--bare",
-        "-p",
-        "--model",
-        MODEL,
-        "--tools",
-        *tools,
-        "--strict-mcp-config",
-    ], {
-        "ANTHROPIC_BASE_URL": origin,
-        "ANTHROPIC_API_KEY": LOCAL_KEY,
-        "CLAUDE_CONFIG_DIR": str(folder),
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-        "CLAUDE_CODE_TMPDIR": str(folder),
-    }
-
-
-def _hermes(folder, origin, read):
-    return [
-        "--base_url",
-        origin + "/v1",
-        "--api_key",
-        LOCAL_KEY,
-        "--model",
-        MODEL,
-        "--max_turns",
-        "3" if read else "1",
-        "--enabled_toolsets",
-        "file" if read else "none",
-    ], {"HERMES_HOME": str(folder)}
-
-
-def _opencode(folder, origin, read):
-    provider = dict(
-        npm="@ai-sdk/openai-compatible",
-        name="Draftfit",
-        options=dict(baseURL=origin + "/v1", apiKey=LOCAL_KEY),
-        models={MODEL: {"name": "Draftfit"}},
-    )
-    config = dict(
-        provider={"draftfit": provider},
-        enabled_providers=["draftfit"],
-        autoupdate=False,
-        share="disabled",
-        permission={"*": "deny", "read": "allow"} if read else {"*": "deny"},
-        small_model="draftfit/" + MODEL,
-    )
-    env = {
-        "OPENCODE_CONFIG_CONTENT": json.dumps(config),
-        # OpenCode 1.x also scans ~/.opencode for plugins independent of XDG.
-        "OPENCODE_TEST_HOME": str(folder),
-        "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
-        "OPENCODE_DISABLE_AUTOUPDATE": "true",
-        "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
-        "OPENCODE_DISABLE_MODELS_FETCH": "true",
-    }
-    env.update(
-        {f"XDG_{k}_HOME": str(folder / k) for k in ("CONFIG", "DATA", "CACHE", "STATE")}
-    )
-    return ["run", "-m", "draftfit/" + MODEL], env
-
-
-PROFILES = {
-    "pi": _pi,
-    "codex": _codex,
-    "claude": _claude,
-    "opencode": _opencode,
-    "hermes": _hermes,
-}
+from .profiles import binary, invocation
+from .read_profile import stage_text
 
 
 def _get(port, path):
@@ -189,13 +49,12 @@ def health(port, expected=None):
     return status
 
 
-def profile(client, folder, port, session, prompt, *, run=None, read=False):
+def endpoint(client, port, session, run, read):
     url = f"http://127.0.0.1:{port}"
     if run:
         url += f"/run/{run}"
     if read:
         url += f"/read/{client}"
-        prompt = instruction(client, prompt)
     if session is not None:
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", session) or session in {
             ".",
@@ -203,30 +62,13 @@ def profile(client, folder, port, session, prompt, *, run=None, read=False):
         }:
             raise ValueError("Use a stable session ID without whitespace or slashes.")
         url += f"/capture/{session}" if read else f"/capture/{client}/{session}"
-    args, extra = PROFILES[client](folder, url, read)
-    env = {
-        key: os.environ[key]
-        for key in ("PATH", "LANG", "TERM", "TMPDIR", "USER", "LOGNAME", "HOME")
-        if key in os.environ
-    }
-    env.update(extra, CI="1", DISABLE_AUTOUPDATER="1", DO_NOT_TRACK="1")
-    if client == "pi" and prompt.startswith("-"):
-        raise ValueError("Pi requires a prompt that does not start with a dash.")
-    if client != "pi":
-        args.append("--")
-    return [binary(client), *args, prompt], env
+    return url
 
 
-def binary(client):
-    return "hermes-agent" if client == "hermes" else client
-
-
-def ask(args):
-    if not args.prompt.strip():
-        raise ValueError("A nonempty prompt is required.")
-    if not shutil.which(binary(args.client)):
+def _check(args):
+    if not shutil.which(binary(args.client, args.binaries)):
         raise ValueError(
-            f"Install {binary(args.client)} and make it available on PATH."
+            f"Install {binary(args.client, args.binaries)} and make it available on PATH."
         )
     before = health(args.port, args.expect_draft)
     if args.read_file and not before.get("read_enabled"):
@@ -237,29 +79,99 @@ def ask(args):
         raise ValueError(
             "This server has capture off. Start it with --capture DIR first."
         )
+    return before
+
+
+def _execute(folder, command):
+    cmd, env = command
+    result = subprocess.run(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+
+
+def ask(args):
+    if not args.prompt.strip():
+        raise ValueError("A nonempty prompt is required.")
+    _check(args)
     run = token_hex(16)
     with TemporaryDirectory(prefix="draftfit-") as temp:
         folder = Path(temp)
         if args.read_file:
             stage_text(args.read_file, folder)
-        cmd, env = profile(
+        read = bool(args.read_file)
+        url = endpoint(args.client, args.port, args.capture_session, run, read)
+        command = invocation(
             args.client,
             folder,
-            args.port,
-            args.capture_session,
+            url,
             args.prompt,
-            run=run,
-            read=bool(args.read_file),
+            overrides=args.binaries,
+            read=read,
         )
-        result = subprocess.run(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL)
-        if result.returncode:
-            raise SystemExit(result.returncode)
+        _execute(folder, command)
+    _completed(args, run)
+
+
+def _completed(args, run):
     after = _get(args.port, "/receipts/" + run)
     if not after.get("completed"):
         raise ValueError("No completed request reached the local server.")
+    if after.get("incomplete"):
+        raise ValueError(
+            "The response exceeded the token budget. Try a shorter reply or raise --max-tokens."
+        )
     if args.read_file and not after.get("read_returned"):
         raise ValueError(
             "The client did not return a matching file result and a completed answer."
         )
     if args.capture_session is not None and after.get("captured") != after["completed"]:
         raise ValueError("Some responses were not captured. Check the token budget.")
+
+
+def _questions():
+    while True:
+        try:
+            prompt = input("You: " if sys.stdin.isatty() else "")
+        except EOFError:
+            return
+        if prompt.strip() == "/exit":
+            return
+        if prompt.strip():
+            yield prompt
+
+
+def chat(args):
+    """Continue until EOF or /exit. Never resume an unrelated persistent profile."""
+    from contextlib import nullcontext
+    from uuid import uuid4
+
+    from .dialogue import forwarded_turn
+
+    _check(args)
+    history = []
+    conversation = str(uuid4())
+    if sys.stdin.isatty():
+        mode = "Recording calls" if args.capture_session else "Recording off"
+        print(f"{args.client} · {mode}. One message per line. Type /exit to end.")
+    with TemporaryDirectory(prefix="draftfit-") as temp:
+        folder = Path(temp)
+        for index, prompt in enumerate(_questions()):
+            _check(args)
+            run = token_hex(16)
+            url = endpoint(args.client, args.port, args.capture_session, run, False)
+            relay = (
+                forwarded_turn(args.client, url, history)
+                if args.client in ("hermes", "codex")
+                else nullcontext(url)
+            )
+            with relay as origin:
+                command = invocation(
+                    args.client,
+                    folder,
+                    origin,
+                    prompt,
+                    overrides=args.binaries,
+                    session=(conversation, bool(index)),
+                )
+                _execute(folder, command)
+                _completed(args, run)

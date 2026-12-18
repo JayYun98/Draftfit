@@ -8,7 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .clients import PROFILES, binary, health
+from .clients import health
+from .profiles import PROFILES, binary
 from .receipts import serving_artifact
 from .storage import encode
 
@@ -62,6 +63,13 @@ def _shortcuts(dest, server, common, pin):
         ' --capture="$1"',
     )
     _launcher(dest / "status", [*common, "status", *pin])
+    _launcher(dest / "chat", [*common, "chat", *pin], "client", ' -- "$1"')
+    _launcher(
+        dest / "capture-chat",
+        [*common, "chat", *pin],
+        "client session",
+        ' --capture-session="$2" -- "$1"',
+    )
     _launcher(
         dest / "read",
         [*common, "ask", *pin],
@@ -115,6 +123,9 @@ def install(args):
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     try:
         server = [*common, "serve", *pin, "--device", device, option, origin]
+        pin.extend(
+            f"--client-bin={name}={path}" for name, path in args.binaries.items()
+        )
         _shortcuts(dest, server, common, pin)
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
@@ -126,16 +137,16 @@ def install(args):
                 port=args.port,
                 draft_sha256=digest,
                 device=device,
-                clients=available_clients(),
+                clients=available_clients(args.binaries),
             )
         )
     )
 
 
-def available_clients():
-    return {name: bool(shutil.which(binary(name))) for name in PROFILES}
+def available_clients(overrides):
+    return {name: bool(shutil.which(binary(name, overrides))) for name in PROFILES}
 
 
 def status(args):
     data = health(args.port, args.expect_draft)
-    print(encode({**data, "clients": available_clients()}))
+    print(encode({**data, "clients": available_clients(args.binaries)}))
