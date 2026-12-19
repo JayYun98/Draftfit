@@ -73,6 +73,33 @@ def main():
         assert "docs/TRAINING_SEARCH.md" in list_assets()
         export_assets(root / "exported-assets")
         assert (root / "exported-assets/docs/TRAINING_SEARCH.md").is_file()
+        # The shipped trace guide's first example must work outside the checkout.
+        # Incremental setuptools builds can retain modules removed from the source.
+        adapters = Path("draftfit/agent_traces")
+        source = Path(__file__).resolve().parents[2] / adapters
+        if source.is_dir():
+            expected = {path.relative_to(source) for path in source.rglob("*.py")}
+            shipped = {
+                Path(path).relative_to(adapters)
+                for path in distribution.files
+                if path.suffix == ".py" and Path(path).is_relative_to(adapters)
+            }
+            assert (
+                shipped == expected
+            ), f"Trace wheel/source mismatch: {shipped ^ expected}"
+        from draftfit.agent_traces.selection import write_examples
+        from draftfit.agent_traces.sources import read_calls
+
+        assets = root / "exported-assets"
+        assert (assets / "docs/AGENT_TRACE_QUICKSTART.md").is_file()
+        assert (assets / "examples/configs/agent_traces/otelcol.yaml").is_file()
+        sessions = assets / "examples/data/agent_traces/three-sessions.jsonl"
+        assert len({c["session_id"] for c in read_calls("transcript", sessions)}) == 3
+        fixture = assets / "examples/data/agent_traces/message-trace.json"
+        selection = write_examples(
+            read_calls("transcript", fixture), root / "trace.jsonl", None, 1
+        )
+        assert selection["selected"] == 2
 
         target = root / "target"
         target.mkdir()

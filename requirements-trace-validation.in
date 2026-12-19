@@ -1,0 +1,12 @@
+# Add to a disposable copy of the locked CPU environment for trace verification.
+# Keep the controller and test harness out of the trainer's deployment profile.
+coverage==7.16.2
+pytest==9.2.0
+iniconfig==2.3.1
+pluggy==1.7.0
+fastapi==0.143.0
+starlette==1.8.0
+python-multipart==0.0.32
+uvicorn==0.54.0
+python-dotenv==1.2.4
+opentelemetry-api==1.45.1

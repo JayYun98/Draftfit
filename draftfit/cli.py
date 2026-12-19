@@ -32,7 +32,7 @@ import sys
 from contextlib import contextmanager
 from typing import Iterator, List, Optional
 
-from draftfit.config import load_config
+from draftfit.config import Config, load_config
 
 
 class _WorkerTermination(BaseException):
@@ -156,8 +156,6 @@ def _config_for_role(cfg: Config, role: str) -> Config:
     consumer child.  The capture-only producer must ignore that state when the
     launcher derives its role from the shared config.
     """
-    from draftfit.config import Config
-
     raw = cfg.model_dump()
     raw["training"]["role"] = role
     disaggregated = raw["deployment"].get("disaggregated")
@@ -181,6 +179,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         "expand-reasoning": "expand_reasoning",
         "validate": "validate",
     }
+    if argv[:1] == ["trace"]:
+        from draftfit.application.trace_cli import main as trace_main
+
+        return trace_main(argv[1:]) or 0
     if argv[:1] == ["capture"]:
         from draftfit.offline_capture.prepare import main as capture_main
 
@@ -199,6 +201,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="draftfit")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("capture", help="capture offline teacher features")
+    sub.add_parser(
+        "trace", help="inspect agent calls, adapt a draft or serve it locally"
+    )
     sub.add_parser(
         "calibrate", help="measure batch candidates and forecast training cost"
     )

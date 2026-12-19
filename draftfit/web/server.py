@@ -24,6 +24,8 @@ from draftfit.data.prepare import prepare_dataset
 from .engine import Engine
 from .jobs import Jobs
 from .store import Store
+from .trace_gateways import TraceGateways
+from .trace_training import TraceTraining
 from .workflow import build_commands, read_tail, unattended_status
 
 
@@ -96,11 +98,19 @@ def create_app(
     token = uuid.uuid4().hex
     execution_lock = threading.Lock()
 
+    gateways = TraceGateways(store, allow_local_execution)
+    traces = TraceTraining(store, jobs, engine, execution_lock, allow_local_execution)
+
     @asynccontextmanager
     async def lifespan(_app):
-        yield
-        jobs.close()
-        store.close()
+        traces.start()
+        try:
+            yield
+        finally:
+            gateways.close()
+            traces.close()
+            jobs.close()
+            store.close()
 
     app = FastAPI(
         title="Draftfit Workspace",
@@ -109,6 +119,13 @@ def create_app(
         openapi_url=None,
         lifespan=lifespan,
     )
+    from draftfit.agent_traces.otlp import OTLP_PATHS
+
+    from .trace_ingress import install_ingress
+
+    install_ingress(app, store)
+    app.include_router(gateways.router)
+    app.include_router(traces.router)
     app.state.store, app.state.jobs, app.state.engine = store, jobs, engine
 
     @app.middleware("http")
@@ -128,7 +145,10 @@ def create_app(
                 return JSONResponse(
                     {"detail": "Request origin is not allowed."}, status_code=403
                 )
-            if request.headers.get("x-draftfit-token") != token:
+            if (
+                request.url.path not in OTLP_PATHS
+                and request.headers.get("x-draftfit-token") != token
+            ):
                 return JSONResponse(
                     {"detail": "Refresh the workspace and try again."}, status_code=403
                 )

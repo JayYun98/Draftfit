@@ -32,7 +32,7 @@ if name in ('first', 'second'):
     time.sleep(.15)
 if name == 'child':
     assert (root/'first'/'first-latest'/'training_state.pt').exists()
-if not (root/'missing-eval').exists():
+if name != 'first' or not (root/'missing-eval').exists():
     (p/'metrics.jsonl').write_text(json.dumps({'step':2, 'eval/avg_loss':1.,'eval/avg_acc':.5})+'\n')
 (p/'checkpoint').mkdir()
 (p/'checkpoint'/'training_state.pt').write_text('test checkpoint')
@@ -113,7 +113,10 @@ class FamilyConcurrencyTest(unittest.TestCase):
             root = Path(directory)
             (root / "missing-eval").touch()
             result = self.run_workers(root, self.stages(root))
-            self.assertEqual(result["runs"][0]["status"], "failed")
+            first = result["runs"][0]
+            self.assertEqual(first["exit_code"], 0)
+            self.assertEqual(first["status"], "failed")
+            self.assertIn("no held-out evaluation metrics", first["reason"])
             self.assertEqual(result["runs"][2]["status"], "blocked")
 
     def test_invalid_parallelism_fails_before_output(self):

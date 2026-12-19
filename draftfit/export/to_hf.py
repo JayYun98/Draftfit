@@ -125,6 +125,36 @@ def _add_dspark_sglang_config(output_dir: str) -> bool:
     return True
 
 
+def load_hf_draft(model_class, directory, dtype="auto"):
+    """Reject partial restores (including randomly initialized missing heads)."""
+    model, status = model_class.from_pretrained(
+        directory, local_files_only=True, dtype=dtype, output_loading_info=True
+    )
+    if any(
+        status.get(k)
+        for k in ("missing_keys", "unexpected_keys", "mismatched_keys", "error_msgs")
+    ):
+        raise ValueError("incomplete draft artifact")
+    return model.eval()
+
+
+def save_hf_draft(model, output_dir, *, state_dict=None, verify=False):
+    """Write a materialized draft without rebuilding or converting its weights.
+
+    Training checkpoint conversion supplies its reconstructed state explicitly.
+    Direct local fits can verify an exact round trip before publishing the folder.
+    """
+    model.save_pretrained(output_dir, state_dict=state_dict)
+    if verify:
+        expected = model.state_dict() if state_dict is None else state_dict
+        saved = load_hf_draft(type(model), output_dir).state_dict()
+        if saved.keys() != expected.keys() or any(
+            saved[k].dtype != tensor.dtype or not torch.equal(tensor.cpu(), saved[k])
+            for k, tensor in expected.items()
+        ):
+            raise ValueError("exported draft weight differs after reload")
+
+
 def export_to_hf(
     checkpoint_path: str,
     draft_config_path: str,
@@ -189,7 +219,7 @@ def export_to_hf(
             embedding_source, embedding_key
         )
     full_state.update(state["draft_state_dict"])  # trained keys win
-    model.save_pretrained(output_dir, state_dict=full_state)
+    save_hf_draft(model, output_dir, state_dict=full_state)
     apply_legacy_rope_scaling(output_dir)
     _add_dspark_sglang_config(output_dir)
     return output_dir

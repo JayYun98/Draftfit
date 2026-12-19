@@ -20,6 +20,50 @@ import torch
 CUDA = torch.cuda.is_available()
 
 
+class TestEmbeddingLookup(unittest.TestCase):
+    def test_export_reads_the_named_embedding_from_each_supported_layout(self):
+        from pathlib import Path
+
+        from safetensors.torch import save_file
+
+        from draftfit.export.to_hf import _load_embedding_tensor
+
+        key = "model.embed_tokens.weight"
+        embedding = torch.arange(12).reshape(4, 3)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packed = root / "model.gguf"
+            packed.touch()
+            with self.assertRaisesRegex(ValueError, "canonical"):
+                _load_embedding_tensor(str(packed), "wrong")
+            with self.assertRaisesRegex(FileNotFoundError, "one model"):
+                _load_embedding_tensor(directory, key)
+            torch.save({key: embedding}, root / "model.bin")
+            torch.testing.assert_close(
+                _load_embedding_tensor(directory, key), embedding
+            )
+            with self.assertRaises(KeyError):
+                _load_embedding_tensor(directory, "wrong")
+            save_file({key: embedding + 1}, root / "shard.safetensors")
+            with self.assertRaisesRegex(FileNotFoundError, "one model"):
+                _load_embedding_tensor(directory, key)
+            index = root / "model.index.json"
+            index.write_text(
+                json.dumps(
+                    {"weight_map": {k: "shard.safetensors" for k in (key, "missing")}}
+                )
+            )
+            torch.testing.assert_close(
+                _load_embedding_tensor(directory, key), embedding + 1
+            )
+            for absent in ("missing", "unindexed"):
+                with self.assertRaises(KeyError):
+                    _load_embedding_tensor(directory, absent)
+            (root / "stale.index.json").write_text("{}")
+            with self.assertRaisesRegex(FileNotFoundError, "multiple index"):
+                _load_embedding_tensor(directory, key)
+
+
 class TestRoPEConfigCompatibility(unittest.TestCase):
     def _write_config(self, directory, payload):
         path = os.path.join(directory, "config.json")
