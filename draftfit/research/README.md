@@ -10,6 +10,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 
 | Research | Verification evidence | Limit or open question |
 | --- | --- | --- |
+| [SoloSpec greedy self-drafting](papers/solospec/README.md) | CPU: adapter training, frozen greedy verification and adapter reload. | Dense Qwen3 only; no GPU serving or speed claim. |
 | [Acceptance by output position](papers/acceptance_position/README.md) | CPU tests check position bins and proposal counts. | A diagnostic; it does not measure throughput. |
 | [ALR/IRA](papers/alr_ira/README.md) | Regression fixtures exercise rollout preparation and cache reuse. | Full-scale distillation quality is unverified. |
 | [Paired reference timing](papers/apple_silicon_measurement/README.md) | Reference tests check token equality before pairing timings. | These checks do not measure native Apple Silicon serving. |

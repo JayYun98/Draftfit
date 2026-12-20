@@ -1,0 +1,3 @@
+{"session_id":"plants","messages":[{"role":"user","content":"Name a tree."},{"role":"assistant","content":"Maple."}]}
+{"session_id":"lookup","messages":[{"role":"user","content":"What is in box 3?"},{"role":"assistant","content":"","tool_calls":[{"id":"read-box-3","type":"function","function":{"name":"lookup","arguments":{"box":3}}}]},{"role":"tool","tool_call_id":"read-box-3","content":"Lime"},{"role":"assistant","content":"Box 3 contains a lime."}]}
+{"session_id":"sum","messages":[{"role":"user","content":"Add 12 and 7."},{"role":"assistant","content":"The sum is 19."}]}

@@ -43,12 +43,16 @@ not import aliases; use `draftfit` for imports and command execution.
 | Module | Responsibility | Does not own |
 | --- | --- | --- |
 | `draftfit.cli` | Parse commands and call application entry points | Training mathematics or backend extraction |
-| `draftfit.application` | Resolve config, validate capabilities, compose a run | Model forward passes or storage protocols |
+| `draftfit.agent_traces` | Agent call ingestion, lineage, session partitions, token windows and client protocols | Model loading, optimization, decoding or draft export |
+| `draftfit.application` | Resolve config, validate capabilities, compose a run and bind trace CLI/web jobs to model services | Model forward passes or storage protocols |
 | `draftfit.algorithms` | Draft models, objectives and feature contracts | Process supervision |
 | `draftfit.training` | Training lifecycle, metric reduction, checkpoint and resume | Teacher architecture implementations |
-| `draftfit.inference` / `offline_capture` | Teacher adapters and captured feature contracts | Draft optimization |
+| `draftfit.inference` / `offline_capture` | Model sessions, decoding, teacher adapters and captured feature contracts | Draft optimization |
 | `draftfit.runtime` | Worker supervision, control flow and feature transport | Algorithm-specific loss |
 | `draftfit.export` | Artifact conversion and loader metadata | Serving performance certification |
+
+The [trace runtime report](reports/agent-trace-local-serving.md#shared-runtime-and-compatibility) describes the
+composition points, compatibility entry points and dependency checks.
 
 Compatibility retains existing environment variables, serialized field names,
 checkpoint tensor keys and wire contracts. Product naming is not a reason to

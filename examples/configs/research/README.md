@@ -7,6 +7,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 | Recipe | Required input |
 | --- | --- |
 | [Paper study](paper-study.yaml) | Included CPU example. Select a revision with `paper=2608.03447v4`. See [measurements and open work](../../../docs/research/results/paper-studies-20261212.md). |
+| [SoloSpec greedy](solospec.yaml) | A local dense Qwen3 model and tokenizer; train and reload a native adapter on CPU. |
 | [NgramRL](ngramrl.yaml) | A local target model and repeated token prompts |
 | [SpecMem](specmem.yaml) | A local target model, user IDs, and query embeddings |
 | [ValuSpec + CAST](valuspec-cast.yaml) | A compatible target, DFlash draft, and calibration data |

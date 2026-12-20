@@ -7,11 +7,38 @@ from types import SimpleNamespace
 import torch
 
 from draftfit.modeling.auto import AutoDraftModel
+from draftfit.modeling.draft.dspark import AcceptRatePredictor
 from draftfit.training.model_loading import _draft_config_from_dict
 from tests.test_modeling.test_draft_registry import TINY_DSPARK
 
 
 class DSparkSamplingAlignmentTest(unittest.TestCase):
+    @unittest.skipUnless(
+        torch.backends.mps.is_available()
+        and torch.backends.mps.is_macos_or_newer(14, 0),
+        "requires BF16 MPS",
+    )
+    def test_variable_anchor_confidence_gradients_preserve_moments(self):
+        head = AcceptRatePredictor(2816).to("mps")
+        optimizer = torch.optim.AdamW(head.parameters(), lr=1e-4)
+        weight = head.proj.weight
+        for anchors in (9, 16, 5, 5, 5):
+            x = torch.full(
+                (1, anchors, 7, 2816), 0.125, device="mps", dtype=torch.bfloat16
+            )
+            optimizer.zero_grad(set_to_none=True)
+            with torch.autocast("mps", dtype=torch.bfloat16):
+                loss = head(x).float().sum()
+            state = optimizer.state[weight]
+            previous = {key: value.cpu().clone() for key, value in state.items()}
+            loss.backward()
+            for key, value in previous.items():
+                torch.testing.assert_close(state[key].cpu(), value, rtol=0, atol=0)
+            torch.testing.assert_close(
+                weight.grad.cpu(), torch.full_like(weight.cpu(), anchors * 7 / 8)
+            )
+            optimizer.step()
+
     def test_generated_suffix_matches_supervised_token_positions(self):
         # Each hidden slot identifies one distinct next token. A shifted slice
         # therefore emits the wrong token even with a perfectly trained head.

@@ -1,0 +1,9 @@
+[run]
+branch = True
+parallel = True
+patch = subprocess
+sigterm = True
+source = draftfit
+
+[report]
+precision = 2

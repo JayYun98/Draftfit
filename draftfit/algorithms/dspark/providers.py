@@ -85,19 +85,27 @@ def resume_contract(_config, draft_model, training_model):
     return contract
 
 
+def train_heads_only(draft):
+    """Use the same parameter boundary for distributed and local DSpark fits."""
+    draft.requires_grad_(False)
+    heads = [
+        head for head in (draft.markov_head, draft.confidence_head) if head is not None
+    ]
+    for head in heads:
+        head.requires_grad_(True)
+    if not any(parameter.requires_grad for parameter in draft.parameters()):
+        raise ValueError(
+            "DSpark head-only training requires a Markov or confidence head"
+        )
+    return heads
+
+
 def build_draft(config, draft_config):
     from draftfit.algorithms.model_providers import build_registered_draft
 
     draft = build_registered_draft(config, draft_config)
     if config.training.dspark_head_only:
-        draft.requires_grad_(False)
-        for head in (draft.markov_head, draft.confidence_head):
-            if head is not None:
-                head.requires_grad_(True)
-        if not any(parameter.requires_grad for parameter in draft.parameters()):
-            raise ValueError(
-                "DSpark head-only training requires a Markov or confidence head"
-            )
+        train_heads_only(draft)
     return draft
 
 

@@ -17,6 +17,7 @@ export, serving. Preserve source notices for adapted code. -->
 | --- | --- | --- |
 | Relevant regression tests | | |
 | CPU / installed wheel | | |
+| Agent trace AST and coverage (if affected) | | Link the `trace-validation` summary or attach its tables (`tests/VALIDATION.md`). |
 | Training / resume (if affected) | | |
 | Export / serving (if affected) | | |
 

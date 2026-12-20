@@ -29,6 +29,13 @@ class AcceptRatePredictor(nn.Module):
         self.proj = nn.Linear(int(input_dim), 1)
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
+        if features.device.type == "mps" and torch.is_grad_enabled():
+            # MPS LinearBackward with a scalar output and changing anchor
+            # counts can overwrite adjacent AdamW state. Keep the affine op
+            # fused but use the 2-D addmm backward and the same parameters.
+            rows = features.reshape(-1, self.proj.in_features)
+            scores = torch.addmm(self.proj.bias, rows, self.proj.weight.t())
+            return scores.reshape(features.shape[:-1])
         return self.proj(features).squeeze(-1)
 
 
