@@ -19,6 +19,7 @@ IMPLEMENTATIONS = {
     "treewy": "author_numerical_reference",
     "moe_spac": "policy_trace_reference",
     "query_layout": "tensor_diagnostic",
+    "padding_allocation": "fixed_depth_cpu_allocation",
     "tabletune": "pinned_author_offline_table",
     "d3d_corrected_kl": "adapted_author_corrected_kl_component",
     "dforktree_scoring": "cpu_probability_scoring_reference",
@@ -95,7 +96,12 @@ def run(config, recipe_path=None):
         from .memory_runner import run_memory
 
         result = run_memory(config)
-    elif config.method in {"dice_ranking", "session_lookup", "draft_calibration"}:
+    elif config.method in {
+        "dice_ranking",
+        "session_lookup",
+        "draft_calibration",
+        "padding_allocation",
+    }:
         result = config.execute()
     elif config.method == "rift":
         from .papers.rift.method import run_rift

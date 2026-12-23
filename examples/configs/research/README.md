@@ -7,6 +7,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 | Recipe | Required input |
 | --- | --- |
 | [SoloSpec greedy](solospec.yaml) | A local dense Qwen3 model and tokenizer; train and reload a native adapter on CPU. |
+| [Padding allocation](padding-allocation.yaml) | Conditional acceptance estimates and a fixed row budget. |
 | [NgramRL](ngramrl.yaml) | A local target model and repeated token prompts |
 | [SpecMem](specmem.yaml) | A local target model, user IDs, and query embeddings |
 | [ValuSpec + CAST](valuspec-cast.yaml) | A compatible target, DFlash draft, and calibration data |
