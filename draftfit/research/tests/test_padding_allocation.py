@@ -50,6 +50,11 @@ class PaddingAllocationTests(unittest.TestCase):
                 )
                 self.assertEqual(result["expected_accepted"], best)
 
+    def test_positive_prefixes_below_float_range(self):
+        plan = allocate([[1e-200, 1e-201], [1e-200, 1e-200]], 5)
+        self.assertEqual(plan["verification_lengths"], [1, 2])
+        self.assertEqual(plan["unused_rows"], 0)
+
     def test_ties_zeros_and_invalid_shapes(self):
         self.assertEqual(allocate([[1, 1], [1, 1]], 4)["verification_lengths"], [2, 0])
         self.assertEqual(allocate([[0, 1]], 4)["unused_rows"], 3)
