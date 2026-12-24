@@ -1,7 +1,7 @@
 """Allocate spare verification rows to request prefixes at a fixed draft depth."""
 
+from fractions import Fraction
 from heapq import heapify, heappop, heappush
-from math import frexp, ldexp
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -31,26 +31,22 @@ class PaddingAllocationConfig(StrictConfigModel):
         rows = self.conditional_acceptance
         lengths = [0] * len(rows)
         # Each next prefix has no more probability mass than its predecessor.
-        # Rank normalized products even below the smallest positive float.
-        heap = []
-        for i, row in enumerate(rows):
-            if row[0] > 0:
-                mantissa, exponent = frexp(row[0])
-                heap.append((-exponent, -mantissa, i))
+        # Keep binary input probabilities exact until the final JSON estimate.
+        heap = [(-Fraction(row[0]), i) for i, row in enumerate(rows) if row[0] > 0]
         heapify(heap)
-        gain = 0.0
+        gain = Fraction(0)
         spare = self.target_rows - len(rows)
         while heap and spare:
-            neg_exp, neg_mantissa, i = heappop(heap)
-            gain += ldexp(-neg_mantissa, -neg_exp)
+            neg_mass, i = heappop(heap)
+            gain -= neg_mass
             lengths[i] += 1
             spare -= 1
             if lengths[i] < len(rows[i]):
                 conditional = rows[i][lengths[i]]
                 if conditional > 0:
-                    m, e = frexp(conditional)
-                    next_m, adjust = frexp(-neg_mantissa * m)
-                    heappush(heap, (neg_exp - e - adjust, -next_m, i))
+                    heappush(heap, (neg_mass * Fraction(conditional), i))
         return dict(
-            verification_lengths=lengths, unused_rows=spare, expected_accepted=gain
+            verification_lengths=lengths,
+            unused_rows=spare,
+            expected_accepted=float(gain),
         )
