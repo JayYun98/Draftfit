@@ -16,7 +16,7 @@ Inference teams and researchers can use the same workflow to compare methods.
 Your target stays frozen. The draft proposes tokens; the target verifies them.
 We also review new speculative decoding papers daily and test selected ideas in [paper experiments](#speculative-decoding-papers).
 
-Source version **0.3.0** · [Changelog](CHANGELOG.md) · [Upcoming work](plans/README.md)
+Source version **0.3.0** · [Changelog](CHANGELOG.md) · [Upcoming work](docs/ROADMAP.md)
 
 https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
 
@@ -144,7 +144,7 @@ production or speedup certification.
 | Recurrent | [RWKV7-1.5B](configs/target_specs/rwkv7-1.5b.json) | Metadata/state fixture only; requires a compatible backend |
 
 See [all recipes](examples/configs/README.md), [exact validation scope](docs/MODEL_VALIDATION.md),
-and [planned recent-model experiments](plans/README.md).
+and [planned recent-model experiments](docs/ROADMAP.md#recent-targets-dspark-and-dflash2).
 Add models through [target configuration and adapters](docs/TARGET_EXTENSION.md);
 configuration alone cannot add an unsupported capture or serving backend.
 

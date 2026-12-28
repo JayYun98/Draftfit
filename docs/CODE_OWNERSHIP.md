@@ -75,11 +75,10 @@ installed training frameworks.
 | `draftfit/benchmarks/` | Installed inference benchmark/report functionality | Python package |
 | `benchmarks/` | Source-only benchmark harnesses and trainer experiments | Source checkout only |
 | `draftfit/assets/` | Access/export API for bundled recipes and guides | Python package; `_data` generated during build |
-| `assets/` | Website/README visual assets | Not model weights or packaged recipes |
 | `tests/integration/` and `tests/packaging/` | Opt-in runtime gates and installed-wheel checks | Source checkout only |
 | `tests/` | Automated checks | Development only |
 | `patches/` | Versioned external-backend patches and image recipes | Provision separately |
-| `docs/`, `plans/`, `.skill/` | Guides, roadmap and agent workflows | Documentation; selected guides bundled |
+| `docs/`, `.skill/` | Guides, roadmap and agent workflows | Documentation; selected guides bundled |
 | `.private/`, `.planning/` | Local archives and working records | Git-ignored; not public package contents |
 
 Recipes have one source of truth: root `configs/` and `examples/configs/`.

@@ -16,7 +16,7 @@ Draftfit은 개인 개발자와 에이전트 개발자가 실제 작업에 맞�
 타깃 모델은 고정합니다. Draft가 토큰을 제안하고, 타깃이 검증합니다.
 새로운 speculative decoding 논문을 매일 검토하고, 선별한 아이디어는 [논문 실험](#논문-실험)으로 구현해 확인합니다.
 
-소스 버전 **0.3.0** · [변경 이력](CHANGELOG.md) · [향후 계획](plans/README.md)
+소스 버전 **0.3.0** · [변경 이력](CHANGELOG.md) · [향후 계획](docs/ROADMAP.md)
 
 https://github.com/user-attachments/assets/ba787371-e71f-4413-aa03-d697090ccbb1
 
@@ -118,7 +118,7 @@ DFlash2는 일부 서빙 검사를 통과했으며, 전체 서빙 경로의 정�
 | Recurrent | [RWKV7-1.5B](configs/target_specs/rwkv7-1.5b.json) | Metadata/state fixture만 존재; 호환 백엔드 필요 |
 
 [전체 예제](examples/configs/README.md), [정확한 검증 범위](docs/MODEL_VALIDATION.md),
-[최신 모델 실험 계획](plans/README.md)을 참고하세요.
+[최신 모델 실험 계획](docs/ROADMAP.md#recent-targets-dspark-and-dflash2)을 참고하세요.
 [타깃 설정과 adapter](docs/TARGET_EXTENSION.md)로 모델을 추가할 수 있지만,
 설정만으로 미지원 capture·serving 백엔드를 구현할 수는 없습니다.
 
@@ -135,7 +135,9 @@ DFlash2는 일부 서빙 검사를 통과했으며, 전체 서빙 경로의 정�
 | 지원·미검증 조합 확인 | [지원 범위](docs/PUBLIC_SUPPORT.md) |
 | 개발·검증 재현 | [문서 목록](docs/README.md) · [소스 도구](tests/VALIDATION.md) |
 
-자동 trace 수집과 continual deployment는 [향후 계획](plans/README.md)입니다.
+[에이전트 trace 가이드](docs/AGENT_TRACE_QUICKSTART.md)를 따라 수집을 켜고, 검토한 호출로
+훈련한 뒤 별도 세션에서 비교할 수 있습니다. 업데이트된 draft의 자동 배포는
+[향후 계획](docs/ROADMAP.md#personalized-inference)입니다.
 수용된 draft가 길어도 더 빠르다는 보장은 없습니다. Holdout 요청에서 전체 처리량을
 측정하고 정확성을 별도로 검증하세요.
 
