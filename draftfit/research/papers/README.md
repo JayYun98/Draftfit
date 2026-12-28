@@ -13,7 +13,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Check narrow draft widths and vocabulary head folding | [NarrowSpec training and serialization](narrowspec/README.md) |
 | Check how a drafter combines target features | [DNeo shared MoFA router (CPU investigation)](dneo/README.md), [DynaDFlash token gate (CPU investigation)](dynadflash/README.md) |
 | Propose tokens from a corpus-trained memory | [Olifant (published-base CPU check)](olifant/README.md) |
-| Generate and filter draft trees | [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
+| Generate and filter draft trees | [CalTree allocation](caltree/README.md), [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |
 | Evaluate a numerical kernel, layout, or trace policy | [TreeWY](treewy/README.md), [query layouts](query_layout/README.md), [MoE-SpAc](moe_spac/README.md) |
 | Sample a calibrated proposal and check the target marginal | [Draft calibration](draft_calibration/README.md) |
