@@ -1,0 +1,8 @@
+method: caltree
+budget: 2
+edges:
+  - {parent: 0, token: 10, frequency: 0.6, conditional: 0.75}
+  - {parent: 0, token: 20, frequency: 0.4, conditional: 0.25}
+  - {parent: 1, token: 30, frequency: 0.5, conditional: 0.8}
+target_tokens: [10, 30]
+output_dir: outputs/caltree

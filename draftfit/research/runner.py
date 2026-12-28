@@ -19,6 +19,7 @@ IMPLEMENTATIONS = {
     "treewy": "author_numerical_reference",
     "moe_spac": "policy_trace_reference",
     "query_layout": "tensor_diagnostic",
+    "caltree": "offline_tree_allocation",
     "padding_allocation": "fixed_depth_cpu_allocation",
     "tabletune": "pinned_author_offline_table",
     "d3d_corrected_kl": "adapted_author_corrected_kl_component",
@@ -101,6 +102,7 @@ def run(config, recipe_path=None):
         "session_lookup",
         "draft_calibration",
         "padding_allocation",
+        "caltree",
     }:
         result = config.execute()
     elif config.method == "rift":
