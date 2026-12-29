@@ -19,6 +19,7 @@ IMPLEMENTATIONS = {
     "treewy": "author_numerical_reference",
     "moe_spac": "policy_trace_reference",
     "query_layout": "tensor_diagnostic",
+    "acceptance_features": "offline_answer_features",
     "caltree": "offline_tree_allocation",
     "padding_allocation": "fixed_depth_cpu_allocation",
     "tabletune": "pinned_author_offline_table",
@@ -102,6 +103,7 @@ def run(config, recipe_path=None):
         "session_lookup",
         "draft_calibration",
         "padding_allocation",
+        "acceptance_features",
         "caltree",
     }:
         result = config.execute()

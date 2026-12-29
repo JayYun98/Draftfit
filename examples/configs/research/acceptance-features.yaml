@@ -1,0 +1,7 @@
+method: acceptance_features
+tokens:
+  - {emitted: 0, target: [0.875, 0.125], draft: [0.125, 0.875]}
+  - {emitted: 1, target: [0.75, 0.25], draft: [0.25, 0.75]}
+  - {emitted: 0, target: [0.5, 0.5], draft: [0.5, 0.5]}
+  - {emitted: 1, target: [0, 1], draft: [1, 0], special: true}
+output_dir: outputs/acceptance-features

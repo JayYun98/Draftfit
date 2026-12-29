@@ -9,6 +9,7 @@ from typing import Annotated, Literal, Union
 from pydantic import Field, TypeAdapter, model_validator
 
 from draftfit.config.schema import StrictConfigModel
+from draftfit.research.papers.acceptance_features.method import AcceptanceFeaturesConfig
 from draftfit.research.papers.caltree.method import CalTreeConfig
 from draftfit.research.papers.dice.method import DiceRankingConfig
 from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
@@ -453,6 +454,7 @@ Recipe = Annotated[
         DraftCalibrationConfig,
         SoloSpecConfig,
         PaddingAllocationConfig,
+        AcceptanceFeaturesConfig,
         CalTreeConfig,
         DRealTrainingConfig,
         SessionLookupConfig,
