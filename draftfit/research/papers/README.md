@@ -23,6 +23,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Audit a pre-silicon decode projection | [Exstill greedy pass replay and measurement limits](exstill/README.md) |
 | Compare static decoding choices on published GPU workloads | [SpecSearch replay and compact selector](specsearch/README.md) |
 | Select configurations from observed costs and correctness | [Redline](redline/README.md) |
+| Summarize uncertainty signals for an answer | [Acceptance features](acceptance_features/README.md) |
 | Measure attempted proposals and compare reference timings | [Acceptance position](acceptance_position/README.md), [paired timing](apple_silicon_measurement/README.md) |
 
 The [source catalog](../catalog.py) also records papers with no executable implementation.
