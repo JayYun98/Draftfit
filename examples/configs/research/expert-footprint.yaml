@@ -1,0 +1,20 @@
+method: expert_footprint
+output_dir: outputs/expert-footprint
+experts_per_layer: 8
+base_ms: 1
+depth_ms: 0.5
+width_ms: 0.5
+expert_ms: 1
+candidates:
+  - depth: 1
+    width: 1
+    mean_accepted: 1
+    layers:
+      - [[0, 1], [0, 1]]
+      - [[0, 2], [0, 2]]
+  - depth: 1
+    width: 2
+    mean_accepted: 1.5
+    layers:
+      - [[0, 1], [2, 3], [4, 5]]
+      - [[0, 1], [1, 2], [2, 3]]
