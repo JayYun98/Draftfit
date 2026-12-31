@@ -49,6 +49,7 @@ not a blanket compatibility or production-readiness claim.
    research/README
    research/latest-speculative-methods
    specs/research-methods
+   ROADMAP
 
 .. toctree::
    :maxdepth: 1

@@ -1,9 +1,13 @@
-# Draftfit plans
+# Draftfit roadmap
 
-These experiments describe validation targets. See the [support matrix](../docs/PUBLIC_SUPPORT.md)
-for current capabilities and the [research index](../draftfit/research/README.md) for completed checks and remaining limits.
+See the [support matrix](PUBLIC_SUPPORT.md) for current capabilities and the
+[research index](research/README.md) for completed checks and remaining limits.
 
 ## Recent targets: DSpark and DFlash2
+
+Use the [recent target recipes](RECENT_MODEL_EXPERIMENTS.md) for pinned revisions,
+available configurations and recorded checks. The table tracks the next
+validation questions for each target.
 
 | Target | Planned experiment | Boundary to validate |
 | --- | --- | --- |
@@ -27,10 +31,14 @@ Long runs need storage-aware capture and recovery, not an unbounded feature dump
 
 ## Personalized inference
 
-Reviewed conversation exports can already enter the training workflow.
-Automatic trace ingestion, privacy filtering, session/time-aware evaluation and
-continual updates are future work. The next product milestone is a reproducible
-before/after benchmark on a held-out personal workload: identical target,
-hardware, requests and generation settings, with correctness checked separately.
+Draftfit can collect opt-in agent traces, train on reviewed calls and compare
+drafts on held-out sessions. Start with the [trace quickstart](AGENT_TRACE_QUICKSTART.md)
+and see the [local serving report](reports/agent-trace-local-serving.md) for a
+measured comparison.
+
+Future work includes stronger privacy filtering, broader evaluation across
+sessions and time, and automated deployment of updated drafts. Keep the target,
+hardware, requests and generation settings fixed when comparing performance,
+and check correctness separately.
 
 No speedup claim or automatic model promotion is implied by this roadmap.
