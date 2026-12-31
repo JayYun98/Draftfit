@@ -66,6 +66,10 @@ version = {file = "version.txt"}
     "papers/*/*LICENSE", "papers/*/*NOTICE", "experiments/*/README.md",
 ]
 
+"draftfit.research.experiments.qwen4_recurrent_depth.release" = [
+    "BENCHMARKS.md", "LICENSE-titus", "README.md", "requirements.txt", "short_budget_results.json",
+]
+
 [tool.uv]
 required-version = ">=0.9.18"
 
