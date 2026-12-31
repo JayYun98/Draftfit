@@ -13,6 +13,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Check narrow draft widths and vocabulary head folding | [NarrowSpec training and serialization](narrowspec/README.md) |
 | Check how a drafter combines target features | [DNeo shared MoFA router (CPU investigation)](dneo/README.md), [DynaDFlash token gate (CPU investigation)](dynadflash/README.md) |
 | Propose tokens from a corpus-trained memory | [Olifant (published-base CPU check)](olifant/README.md) |
+| Replay token exits during prefill | [SSP prefill routing](ssp_prefill/README.md) |
 | Generate and filter draft trees | [CalTree allocation](caltree/README.md), [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |
 | Compare draft tree shapes on recorded MoE routes | [Expert footprint](expert_footprint/README.md) |

@@ -21,6 +21,7 @@ IMPLEMENTATIONS = {
     "query_layout": "tensor_diagnostic",
     "acceptance_features": "offline_answer_features",
     "expert_footprint": "offline_moe_trace_replay",
+    "ssp_prefill": "offline_ssp_routing",
     "caltree": "offline_tree_allocation",
     "padding_allocation": "fixed_depth_cpu_allocation",
     "tabletune": "pinned_author_offline_table",
@@ -106,6 +107,7 @@ def run(config, recipe_path=None):
         "padding_allocation",
         "acceptance_features",
         "expert_footprint",
+        "ssp_prefill",
         "caltree",
     }:
         result = config.execute()

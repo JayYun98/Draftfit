@@ -17,6 +17,7 @@ from draftfit.research.papers.expert_footprint.method import ExpertFootprintConf
 from draftfit.research.papers.padding_allocation.method import PaddingAllocationConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
 from draftfit.research.papers.solospec.config import SoloSpecConfig
+from draftfit.research.papers.ssp_prefill.method import SSPPrefillConfig
 
 
 class Target(StrictConfigModel):
@@ -457,6 +458,7 @@ Recipe = Annotated[
         PaddingAllocationConfig,
         AcceptanceFeaturesConfig,
         ExpertFootprintConfig,
+        SSPPrefillConfig,
         CalTreeConfig,
         DRealTrainingConfig,
         SessionLookupConfig,
