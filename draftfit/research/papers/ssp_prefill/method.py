@@ -23,23 +23,24 @@ class BandLayer(StrictConfigModel):
 
 
 def _errors(native, draft, epsilon):
-    # Compute one scale across all prompt positions, including the final token.
+    # Cancel a common power of two before squaring. This preserves binary
+    # threshold ties even when unscaled squares would overflow or underflow.
+    largest = max(abs(x) for row in native for x in row)
+    _, exponent = math.frexp(max(largest, math.sqrt(epsilon)))
     size = len(native) * len(native[0])
-    # Match Eq. 9: dividing each element by sqrt(size) first can
-    # perturb exact threshold ties. Scale only if the sum overflows.
+    squares = math.fsum(math.ldexp(x, -exponent) ** 2 for row in native for x in row)
+    rms = math.sqrt(squares / size + math.ldexp(epsilon, -2 * exponent))
+
+    def scaled(row):
+        return [math.ldexp(x, -exponent) for x in row]
+
     try:
-        squares = math.fsum(x * x for row in native for x in row)
-    except OverflowError:
-        squares = math.inf
-    if math.isfinite(squares):
-        scale = math.sqrt(squares / size + epsilon)
-    else:
-        scale = math.hypot(
-            math.sqrt(epsilon), *(x / math.sqrt(size) for row in native for x in row)
-        )
-    if not math.isfinite(scale):
-        raise ValueError("native RMS out of range")
-    return [math.dist(a, b) / scale for a, b in zip(native[:-1], draft[:-1])]
+        return [
+            math.dist(scaled(a), scaled(b)) / rms
+            for a, b in zip(native[:-1], draft[:-1])
+        ]
+    except OverflowError as exc:
+        raise ValueError("normalized error out of range") from exc
 
 
 class SSPPrefillConfig(StrictConfigModel):

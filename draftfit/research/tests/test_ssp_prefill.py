@@ -1,3 +1,4 @@
+import math
 import unittest
 from pathlib import Path
 
@@ -84,20 +85,23 @@ class PrefillTests(unittest.TestCase):
         )
 
     def test_nonzero_rms_tie_and_adjacent_threshold(self):
-        self.data.update(epsilon=0.5, threshold=1.0)
-        layer = self.data["band"][0]
-        layer.update(
-            native_k=[[[4], [1]]],
-            draft_k=[[[7], [1]]],
-            native_v=[[[1], [1]]],
-            draft_v=[[[1], [1]]],
-            attention=[[[0.5, 0.5]]],
-        )
-        # RMS = sqrt((16 + 1) / 2 + 0.5) = 3; the error norm is also 3.
-        self.assertEqual(self.replay()["nonfinal_scores"], [1.0])
-        self.assertEqual(self.replay()["exit_depths"], [3, 8])
-        self.data["threshold"] = float(np.nextafter(1.0, 0.0))
-        self.assertEqual(self.replay()["exit_depths"], [5, 8])
+        for power in (0, 512, -536):
+            with self.subTest(power=power):
+                scale = math.ldexp(1.0, power)
+                self.data.update(epsilon=math.ldexp(0.5, 2 * power), threshold=1.0)
+                layer = self.data["band"][0]
+                layer.update(
+                    native_k=[[[4 * scale], [scale]]],
+                    draft_k=[[[7 * scale], [scale]]],
+                    native_v=[[[1], [1]]],
+                    draft_v=[[[1], [1]]],
+                    attention=[[[0.5, 0.5]]],
+                )
+                # RMS and the error norm are both 3 times the scale.
+                self.assertEqual(self.replay()["nonfinal_scores"], [1.0])
+                self.assertEqual(self.replay()["exit_depths"], [3, 8])
+                self.data["threshold"] = math.nextafter(1.0, 0.0)
+                self.assertEqual(self.replay()["exit_depths"], [5, 8])
 
     def test_reject_misaligned_inputs(self):
         for bad in (
