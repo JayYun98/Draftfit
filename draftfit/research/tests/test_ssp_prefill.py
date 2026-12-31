@@ -83,6 +83,22 @@ class PrefillTests(unittest.TestCase):
             self.replay(), dict(nonfinal_scores=[], routes=["full"], exit_depths=[8])
         )
 
+    def test_nonzero_rms_tie_and_adjacent_threshold(self):
+        self.data.update(epsilon=0.5, threshold=1.0)
+        layer = self.data["band"][0]
+        layer.update(
+            native_k=[[[4], [1]]],
+            draft_k=[[[7], [1]]],
+            native_v=[[[1], [1]]],
+            draft_v=[[[1], [1]]],
+            attention=[[[0.5, 0.5]]],
+        )
+        # RMS = sqrt((16 + 1) / 2 + 0.5) = 3; the error norm is also 3.
+        self.assertEqual(self.replay()["nonfinal_scores"], [1.0])
+        self.assertEqual(self.replay()["exit_depths"], [3, 8])
+        self.data["threshold"] = float(np.nextafter(1.0, 0.0))
+        self.assertEqual(self.replay()["exit_depths"], [5, 8])
+
     def test_reject_misaligned_inputs(self):
         for bad in (
             dict(epsilon=0),
