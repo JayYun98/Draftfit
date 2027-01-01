@@ -1,0 +1,5 @@
+method: quota_accept
+output_dir: outputs/quota-accept
+target_counts: [1, 1]
+draft_counts: [3, 1]
+draws: 2
