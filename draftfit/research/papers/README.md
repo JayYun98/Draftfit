@@ -13,6 +13,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Check narrow draft widths and vocabulary head folding | [NarrowSpec training and serialization](narrowspec/README.md) |
 | Check how a drafter combines target features | [DNeo shared MoFA router (CPU investigation)](dneo/README.md), [DynaDFlash token gate (CPU investigation)](dynadflash/README.md) |
 | Propose tokens from a corpus-trained memory | [Olifant (published-base CPU check)](olifant/README.md) |
+| Score candidates for a position draw | [PA-Tree sparse CDF](pa_tree/README.md) |
 | Audit sequential acceptance and fallback | [QuotaAccept](quota_accept/README.md) |
 | Replay token exits during prefill | [SSP prefill routing](ssp_prefill/README.md) |
 | Generate and filter draft trees | [CalTree allocation](caltree/README.md), [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |

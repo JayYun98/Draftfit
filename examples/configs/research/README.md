@@ -8,6 +8,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 | --- | --- |
 | [SoloSpec greedy](solospec.yaml) | A local dense Qwen3 model and tokenizer; train and reload a native adapter on CPU. |
 | [Answer acceptance features](acceptance-features.yaml) | Aggregate draft and target scores for one aligned answer. |
+| [PA-Tree](pa-tree.yaml) | Compare sparse cumulative distributions and score candidates for one shared draw. |
 | [QuotaAccept](quota-accept.yaml) | Verify a target distribution across repeated independent draft draws. |
 | [SSP prefill routing](ssp-prefill.yaml) | Replay a verification band with K/V traces and causal attention weights. |
 | [CalTree](caltree.yaml) | Compare frequency and conditional scores on one candidate tree and target trace. |

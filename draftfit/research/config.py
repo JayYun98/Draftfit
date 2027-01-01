@@ -14,6 +14,7 @@ from draftfit.research.papers.caltree.method import CalTreeConfig
 from draftfit.research.papers.dice.method import DiceRankingConfig
 from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
 from draftfit.research.papers.expert_footprint.method import ExpertFootprintConfig
+from draftfit.research.papers.pa_tree.method import PATreeConfig
 from draftfit.research.papers.padding_allocation.method import PaddingAllocationConfig
 from draftfit.research.papers.quota_accept.method import QuotaAcceptConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
@@ -459,6 +460,7 @@ Recipe = Annotated[
         PaddingAllocationConfig,
         AcceptanceFeaturesConfig,
         ExpertFootprintConfig,
+        PATreeConfig,
         QuotaAcceptConfig,
         SSPPrefillConfig,
         CalTreeConfig,

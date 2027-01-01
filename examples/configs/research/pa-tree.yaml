@@ -1,0 +1,7 @@
+method: pa_tree
+output_dir: outputs/pa-tree
+target_logits: [0, 0, 0, 0, 0, 0, 0]
+candidate_ids: [1, 5]
+bin_logits: [0, 0, 0, 0, 0]
+draw: 0.3
+depth: 1
