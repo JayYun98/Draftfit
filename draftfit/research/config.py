@@ -15,6 +15,7 @@ from draftfit.research.papers.dice.method import DiceRankingConfig
 from draftfit.research.papers.draft_calibration.config import DraftCalibrationConfig
 from draftfit.research.papers.expert_footprint.method import ExpertFootprintConfig
 from draftfit.research.papers.padding_allocation.method import PaddingAllocationConfig
+from draftfit.research.papers.quota_accept.method import QuotaAcceptConfig
 from draftfit.research.papers.session_lookup.config import SessionLookupConfig
 from draftfit.research.papers.solospec.config import SoloSpecConfig
 from draftfit.research.papers.ssp_prefill.method import SSPPrefillConfig
@@ -458,6 +459,7 @@ Recipe = Annotated[
         PaddingAllocationConfig,
         AcceptanceFeaturesConfig,
         ExpertFootprintConfig,
+        QuotaAcceptConfig,
         SSPPrefillConfig,
         CalTreeConfig,
         DRealTrainingConfig,
