@@ -6,6 +6,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 
 | Recipe | Required input |
 | --- | --- |
+| [Paper study](paper-study.yaml) | Included CPU example. Select a revision with `paper=2608.03447v4`. See [measurements and open work](../../../docs/research/results/paper-studies-20261212.md). |
 | [SoloSpec greedy](solospec.yaml) | A local dense Qwen3 model and tokenizer; train and reload a native adapter on CPU. |
 | [Answer acceptance features](acceptance-features.yaml) | Aggregate draft and target scores for one aligned answer. |
 | [QuotaAccept](quota-accept.yaml) | Verify a target distribution across repeated independent draft draws. |

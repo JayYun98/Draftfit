@@ -1,5 +1,9 @@
 # Research source notices
 
+## Versioned CPU studies
+
+The [reference](papers/reference_studies/README.md), [training](papers/training_studies/README.md) and [modality](papers/modality_studies/README.md) guides cite the paper revisions and repository checks. These are independent implementations. No upstream code, model files or paper text are redistributed by these studies.
+
 Native adaptations use the following upstream sources. Transformers and EAGLE
 fragments retain their existing Apache-2.0 notices and repository licenses.
 

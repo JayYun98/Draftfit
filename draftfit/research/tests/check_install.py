@@ -308,6 +308,9 @@ def main():
                 if path and not path.startswith(("https://", "http://")):
                     assert (guide.parent / path).exists(), (guide, href)
 
+        study = run_recipe(exported, "paper-study")
+        assert study["paper"] == "https://arxiv.org/abs/2502.18779v2"
+        assert abs(study["result"]["value"] - 0.8) < 1e-9
         check_tabletune(exported)
         check_d3d(exported)
         check_dforktree(exported)
