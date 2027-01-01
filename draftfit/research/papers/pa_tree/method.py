@@ -17,11 +17,12 @@ def sparse_labels(target_logits, ids):
     zero = torch.zeros_like(ids[:, :1])
     ends = torch.cat((ids, zero + probs.size(1)), dim=1)
     starts = torch.cat((zero, ids + 1), dim=1)
-    cdf = torch.nn.functional.pad(probs.cumsum(-1), (1, 0))
-    gaps = cdf.gather(1, ends) - cdf.gather(1, starts)
+    # Assign directly: subtracting two CDF values near one erases small tails.
+    vocab = torch.arange(probs.size(1)).repeat(ids.size(0), 1)
+    bins = 2 * torch.searchsorted(ids, vocab)
+    bins.scatter_(1, ids, (2 * torch.arange(ids.size(1)) + 1).expand_as(ids))
     labels = probs.new_zeros((ids.size(0), 2 * ids.size(1) + 1))
-    labels[:, ::2] = gaps
-    labels[:, 1::2] = probs.gather(1, ids)
+    labels.scatter_add_(1, bins, probs)
     valid = torch.ones_like(labels, dtype=torch.bool)
     valid[:, ::2] = ends > starts
     return labels, valid
@@ -36,13 +37,20 @@ def distill(logits, labels, valid, cdf_weight=3.0):
     return ce + cdf_weight * mse, prediction, mse
 
 
-def edge_scores(masses, draw, depth):
-    """Equation 4, before calibration tables or main-path protection."""
+def edge_factors(masses, draw, depth):
+    """Equation 4 divided by token mass, including the zero-width limit."""
+    import torch
+
     alpha = 0.85 if depth == 1 else 0.65 if depth <= 4 else 0.0
-    cdf = masses.cumsum(-1)
-    smooth = ((cdf - draw) / 0.08).sigmoid()
-    hits = smooth[..., 1::2] - smooth[..., :-1:2]
-    return (1 - alpha) * masses[..., 1::2] + alpha * hits
+    # sigmoid(m+h) - sigmoid(m-h) = sinh(h) / (cosh(m) + cosh(h)).
+    # Use both tails to center mirrored intervals symmetrically.
+    left = masses.cumsum(-1)[..., :-1:2]
+    right = masses.flip(-1).cumsum(-1).flip(-1)[..., 2::2]
+    m = ((left - right) * 0.5 + (0.5 - draw)) / 0.08
+    h = masses[..., 1::2] / 0.16
+    safe = h.masked_fill(h == 0, 1)
+    ratio = torch.where(h == 0, 1, h.sinh() / safe)
+    return (1 - alpha) + alpha * ratio / (0.16 * (m.cosh() + h.cosh()))
 
 
 class PATreeConfig(StrictConfigModel):
@@ -73,12 +81,16 @@ class PATreeConfig(StrictConfigModel):
         loss, pred, mse = distill(
             torch.tensor([self.bin_logits], dtype=torch.float64), labels, valid
         )
-        scores = edge_scores(pred[0], self.draw, self.depth)
+        factors = edge_factors(pred[0], self.draw, self.depth)
+        scores = pred[0, 1::2] * factors
+        # Rank before probability underflow. The common normalizer cancels.
+        raw = torch.tensor(self.bin_logits[1::2], dtype=torch.float64)
+        winner = (raw - raw.max() + factors.log()).argmax().item()
         return {
             "teacher_masses": labels[0].tolist(),
             "predicted_masses": pred[0].tolist(),
             "loss": loss.item(),
             "cdf_mse": mse.item(),
             "edge_scores": scores.tolist(),
-            "best_candidate": self.candidate_ids[scores.argmax().item()],
+            "best_candidate": self.candidate_ids[winner],
         }

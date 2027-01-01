@@ -9,7 +9,7 @@ from draftfit.research.config import load_recipe
 from draftfit.research.papers.pa_tree.method import (
     PATreeConfig,
     distill,
-    edge_scores,
+    edge_factors,
     sparse_labels,
 )
 
@@ -61,9 +61,29 @@ class SparseCDFTests(unittest.TestCase):
         for d, alpha in [(1, 0.85), (2, 0.65), (4, 0.65), (5, 0), (7, 0)]:
             smooth = 1 / (1 + math.exp(-0.1 / 0.08)) - 1 / (1 + math.exp(0.1 / 0.08))
             self.assertAlmostEqual(
-                edge_scores(masses, 0.2, d)[0].item(),
+                0.2 * edge_factors(masses, 0.2, d)[0].item(),
                 (1 - alpha) * 0.2 + alpha * smooth,
             )
+
+    def test_narrow_intervals_and_ranking(self):
+        data = load_recipe(str(RECIPE)).model_dump()
+        for overrides, winner in [
+            (dict(bin_logits=[0, -40, 0, -39, 0], draw=1 / 3), 1),
+            (dict(bin_logits=[0, -1000, 0, -900, 0], depth=5), 5),
+            (dict(bin_logits=[0, -1000, 0, -999, 0], draw=1 / 3), 1),
+            (dict(candidate_ids=[0, 6], draw=0.5), 0),
+        ]:
+            with self.subTest(overrides=overrides):
+                result = PATreeConfig(**{**data, **overrides}).execute()
+                self.assertEqual(result["best_candidate"], winner)
+
+    def test_small_tail_after_dominant_token(self):
+        target = torch.zeros(1, 151936, dtype=torch.double)
+        target[0, 0] = 40
+        labels, _ = sparse_labels(target, torch.tensor([[0]]))
+        self.assertAlmostEqual(
+            (labels[0, 2] / target.softmax(-1)[0, 1:].sum()).item(), 1, places=10
+        )
 
     def test_bad_alignment(self):
         data = load_recipe(str(RECIPE)).model_dump()

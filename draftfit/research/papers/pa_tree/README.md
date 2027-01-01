@@ -14,7 +14,8 @@ Supply full target logits, strictly increasing vocabulary IDs, and 2K+1
 predicted logits alternating gaps and candidates (both ends are gaps).
 Empty gaps are masked. The example uses K=2. Read `result.json` in each
 output directory. At depth one, changing only the draw from 0.3 to 0.7
-switches the highest score from token 1 to 5. A tie favors the smaller ID.
+switches the highest score from token 1 to 5. Ranking uses log scores, so probabilities rounded to zero can still be ordered.
+A computed tie favors the smaller ID.
 At depths five through seven, only candidate mass matters.
 
 ## CPU calibration control
