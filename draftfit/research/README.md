@@ -9,6 +9,7 @@ Run the [research CPU suite](tests/cpu.py) from a source checkout with `python -
 | Research | Verification evidence | Limit or open question |
 | --- | --- | --- |
 | [SoloSpec greedy self-drafting](papers/solospec/README.md) | CPU: adapter training, frozen greedy verification and adapter reload. | Dense Qwen3 only; no GPU serving or speed claim. |
+| [PA-Tree sparse CDF](papers/pa_tree/README.md) | CPU: candidate intervals, gradients, and 100-step calibration on frozen Qwen3-0.6B traces. | Small control with reduced features; no tree search or serving. |
 | [QuotaAccept](papers/quota_accept/README.md) | CPU: enumerate ordered draws and check fallback and output probabilities. | One node with independent draws from one distribution; no serving timings. |
 | [SSP prefill routing](papers/ssp_prefill/README.md) | CPU: attention-weighted scores and token routes compared with a vectorized reference. | Supplied traces; no cache construction, model quality or timing. |
 | [CalTree allocation](papers/caltree/README.md) | CPU: exhaustive small-tree comparison and greedy trace replay. | Supplied edge estimates; no calibration fit or serving. |
