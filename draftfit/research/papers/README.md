@@ -18,6 +18,7 @@ See the [verification index](../README.md) for results and remaining limits.
 | Replay token exits during prefill | [SSP prefill routing](ssp_prefill/README.md) |
 | Generate and filter draft trees | [CalTree allocation](caltree/README.md), [CAST](cast/README.md), [ValuSpec](valuspec/README.md) |
 | Refine a response or select draft cache positions | [ARR](arr/README.md), [RIFT](rift/README.md) |
+| Select whole layers for expert offload | [Expert placement](expert_placement/README.md) |
 | Compare draft tree shapes on recorded MoE routes | [Expert footprint](expert_footprint/README.md) |
 | Evaluate a numerical kernel, layout, or trace policy | [TreeWY](treewy/README.md), [query layouts](query_layout/README.md), [MoE-SpAc](moe_spac/README.md) |
 | Sample a calibrated proposal and check the target marginal | [Draft calibration](draft_calibration/README.md) |

@@ -19,6 +19,7 @@ Use the [research guide](../../../docs/research/README.md) for results and limit
 | [RIFT](rift.yaml) | Independent compatible target and AR draft models |
 | [ARR](arr.yaml) | A local target model and stationary revision prompts |
 | [TreeWY](treewy.yaml) | The included numerical fixture |
+| [MoE expert placement](expert-placement.yaml) | Select layers on profile prompts and compare distinct expert counts on separate prompts. |
 | [MoE expert footprint](expert-footprint.yaml) | Layer routes and cost coefficients at one operating point. |
 | [MoE-SpAc](moe-spac.yaml) | The included policy trace |
 | [TableTune](tabletune.yaml) | Included synthetic cost and acceptance profiles |

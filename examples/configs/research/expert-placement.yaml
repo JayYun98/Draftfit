@@ -1,0 +1,21 @@
+method: expert_placement
+output_dir: outputs/expert-placement
+experts_per_layer: 8
+offload_layers: 1
+profile:
+  - prompt_id: a
+    layers:
+      - [[0, 1], [2, 3], [4, 5], [6, 7]]
+      - [[0, 1], [0, 1], [0, 1], [0, 1]]
+      - [[0, 1], [1, 2], [2, 3], [3, 4]]
+  - prompt_id: b
+    layers:
+      - [[0, 1], [2, 3], [4, 5], [0, 1]]
+      - [[4, 5], [6, 7], [4, 5], [6, 7]]
+      - [[0, 1], [2, 3], [1, 2], [0, 1]]
+evaluation:
+  - prompt_id: c
+    layers:
+      - [[0, 1], [2, 3], [4, 5], [5, 6]]
+      - [[0, 1], [1, 2], [0, 1], [1, 2]]
+      - [[0, 1], [1, 2], [2, 3], [3, 4]]
